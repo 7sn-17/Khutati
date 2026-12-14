@@ -14,11 +14,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   UpdateManifest manifest(String version, {int code = 0}) => UpdateManifest(
-    versionName: version,
-    versionCode: code,
-    apkUrl:
-        'https://github.com/7sn-17/Khutati/releases/download/v$version/Khutati.apk',
-  );
+        versionName: version,
+        versionCode: code,
+        apkUrl:
+            'https://github.com/7sn-17/Khutati/releases/download/v$version/Khutati.apk',
+      );
 
   late _ScriptedRepository repo;
   late SharedPreferences prefs;
@@ -130,7 +130,7 @@ void main() {
       repo.script.add(
         () async => UpdateCheckResult(
           check: UpdateCheck(
-            manifest: manifest('1.1.0', code: 40),
+            manifest: manifest('1.2.0', code: 42),
             source: UpdateSource.github,
           ),
         ),
@@ -143,7 +143,7 @@ void main() {
       expect(state().status, UpdateStatus.failed);
       // The Settings panel keys the "view update" button off the manifest, so
       // a failed refresh must not discard it.
-      expect(state().manifest?.versionName, '1.1.0');
+      expect(state().manifest?.versionName, '1.2.0');
     });
   });
 
@@ -178,7 +178,7 @@ void main() {
       repo.script.add(
         () async => UpdateCheckResult(
           check: UpdateCheck(
-            manifest: manifest('1.1.0', code: 40),
+            manifest: manifest('1.2.0', code: 42),
             source: UpdateSource.github,
           ),
         ),
@@ -187,16 +187,16 @@ void main() {
       await controller().check();
 
       expect(state().status, UpdateStatus.available);
-      expect(state().manifest?.versionName, '1.1.0');
+      expect(state().manifest?.versionName, '1.2.0');
       expect(lastCheck(), isNotNull);
     });
 
     test('a skipped version is not offered again in the background', () async {
-      await setUpContainer(<String, Object>{UpdateController.skippedKey: 40});
+      await setUpContainer(<String, Object>{UpdateController.skippedKey: 42});
       repo.script.add(
         () async => UpdateCheckResult(
           check: UpdateCheck(
-            manifest: manifest('1.1.0', code: 40),
+            manifest: manifest('1.2.0', code: 42),
             source: UpdateSource.github,
           ),
         ),
@@ -213,11 +213,11 @@ void main() {
 /// can be exercised without a socket.
 class _ScriptedRepository extends UpdateRepository {
   _ScriptedRepository()
-    : super(
-        MockClient((http.Request _) async => http.Response('', 500)),
-        supabaseUrl: '',
-        supabaseAnonKey: '',
-      );
+      : super(
+          MockClient((http.Request _) async => http.Response('', 500)),
+          supabaseUrl: '',
+          supabaseAnonKey: '',
+        );
 
   final List<Future<UpdateCheckResult> Function()> script =
       <Future<UpdateCheckResult> Function()>[];

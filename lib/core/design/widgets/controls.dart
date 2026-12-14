@@ -42,8 +42,8 @@ class KChip extends StatelessWidget {
     final Color borderColor = selected
         ? palette.ok
         : wide
-        ? palette.red
-        : palette.line;
+            ? palette.red
+            : palette.line;
     final Color textColor = selected ? KColors.dark.bg : palette.mute;
     final Color titleColor = selected ? KColors.dark.bg : palette.tx;
     final Color accentColor = selected ? KColors.dark.bg : palette.redtx;
@@ -212,12 +212,16 @@ class KButton extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    maxLines: 1,
+                    // Wrap instead of truncating: long Arabic labels at large
+                    // system font scales must stay fully readable.
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: KTypography.bodyFamily,
                       fontSize: KTypography.bodySize,
                       fontWeight: FontWeight.w500,
+                      height: 1.4,
                       color: foreground,
                     ),
                   ),

@@ -60,6 +60,19 @@
             android:name=".FocusTimerService"
             android:foregroundServiceType="specialUse"
             android:exported="false" />
+        <!-- flutter_local_notifications scheduled reminders + boot restore -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".FocusAlarmReceiver"
             android:enabled="true"

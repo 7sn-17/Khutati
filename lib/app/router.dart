@@ -155,12 +155,6 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
                     const SettingsScreen(),
                 routes: <RouteBase>[
                   GoRoute(
-                    path: 'import-plan',
-                    name: 'importPlan',
-                    builder: (BuildContext context, GoRouterState state) =>
-                        const ImportPlanScreen(),
-                  ),
-                  GoRoute(
                     path: 'practical-days',
                     name: 'practicalDays',
                     builder: (BuildContext context, GoRouterState state) =>
@@ -177,6 +171,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             ],
           ),
         ],
+      ),
+      // Full-screen (outside the shell): no bottom navigation on import.
+      GoRoute(
+        path: '/settings/import-plan',
+        name: 'importPlan',
+        builder: (BuildContext context, GoRouterState state) =>
+            const ImportPlanScreen(),
       ),
       // Debug-only design gallery, opened from Today in debug builds.
       // MedX plan deep link: https://studyplan.medx-application.com/p/<id>

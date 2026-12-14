@@ -8,6 +8,7 @@ import '../core/design/widgets/controls.dart';
 import '../core/design/widgets/dialogs.dart';
 import '../core/device/exact_alarm_prompt.dart';
 import '../core/notifications/focus_notifications.dart';
+import '../core/notifications/reminder_sync.dart';
 import '../core/settings/reduce_motion_controller.dart';
 import '../core/settings/theme_mode_controller.dart';
 import '../data/sync/sync_bootstrap.dart';
@@ -39,9 +40,8 @@ class KhutatiApp extends ConsumerWidget {
       // Smooth, eased transition between light and dark instead of an instant
       // snap when the user flips the theme in Settings. Reduce Motion keeps the
       // color change but removes the cross-fade.
-      themeAnimationDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 360),
+      themeAnimationDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 360),
       themeAnimationCurve: Curves.easeInOutCubic,
       locale: const Locale('ar'),
       supportedLocales: AppLocalizations.supportedLocales,
@@ -63,7 +63,9 @@ class KhutatiApp extends ConsumerWidget {
             child: SyncBootstrap(
               child: UpdateBootstrap(
                 child: _NotificationPermissionBootstrap(
-                  child: child ?? const SizedBox.shrink(),
+                  child: ReminderSync(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
@@ -94,6 +96,11 @@ class _NotificationPermissionBootstrapState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FocusNotifications.registerTapHandler((String payload) {
+      final BuildContext? ctx = rootNavigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      ctx.go(payload.startsWith('focus:') ? '/focus' : '/today');
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _request());
   }
 
@@ -157,8 +164,7 @@ class _NotificationPermissionBootstrapState
         eyebrow: 'إذن مطلوب',
         title: 'أذونات الإشعارات',
         icon: Icons.notifications_active_rounded,
-        message:
-            'نحتاج إلى إذن الإشعارات ليعمل مؤقت التركيز في الخلفية ويصلك '
+        message: 'نحتاج إلى إذن الإشعارات ليعمل مؤقت التركيز في الخلفية ويصلك '
             'تنبيه عند انتهاء الجلسة. بدونه قد يسكت المؤقت بصمت.',
         actions: <KDialogAction>[
           KDialogAction(
