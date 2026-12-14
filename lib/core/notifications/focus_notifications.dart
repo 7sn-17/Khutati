@@ -1,4 +1,8 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'reminder_scheduler.dart';
 
 /// The one place that owns the local-notification plugin and every Android
 /// channel. The first channel definition on Android is permanent, so all four
@@ -21,10 +25,8 @@ extension KhutatiNotificationChannelInfo on KhutatiNotificationChannel {
       };
 
   String get description => switch (this) {
-        KhutatiNotificationChannel.tasks =>
-          'تنبيه قبل بدء مهمة من جدول اليوم',
-        KhutatiNotificationChannel.daily =>
-          'ملخص إنجاز اليوم وخطة الغد',
+        KhutatiNotificationChannel.tasks => 'تنبيه قبل بدء مهمة من جدول اليوم',
+        KhutatiNotificationChannel.daily => 'ملخص إنجاز اليوم وخطة الغد',
         KhutatiNotificationChannel.review =>
           'تذكير بمراجعة المهام والأسئلة المعلّمة',
         KhutatiNotificationChannel.timer =>
@@ -68,11 +70,34 @@ extension KhutatiNotificationChannelInfo on KhutatiNotificationChannel {
 }
 
 abstract final class FocusNotifications {
+  /// Set by the app shell: receives the payload of a tapped notification
+  /// ('reminder:tasks' | 'reminder:daily' | 'reminder:review' |
+  /// 'focus:done' | 'focus:break-done') so taps deep-link to the right tab.
+  /// A tap that cold-starts the app is replayed once the shell registers.
+  static void Function(String payload)? onTap;
+  static String? _pendingTap;
+
+  static void registerTapHandler(void Function(String payload) handler) {
+    onTap = handler;
+    final String? pending = _pendingTap;
+    _pendingTap = null;
+    if (pending != null) handler(pending);
+  }
+
+  static void _handleTap(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    final void Function(String)? handler = onTap;
+    if (handler == null) {
+      _pendingTap = payload;
+    } else {
+      handler(payload);
+    }
+  }
+
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
 
-  static const String alertChannelId =
-      'khutati_timer_alerts';
+  static const String alertChannelId = 'khutati_timer_alerts';
   static const String alertChannelName = 'تنبيهات الجلسات';
 
   /// Mirrors the persisted timer preference so [showCompletion] can never fire
@@ -80,6 +105,57 @@ abstract final class FocusNotifications {
   static bool _timerEnabled = true;
 
   /// Called once from `main()` before the first frame.
+  static bool _tzReady = false;
+
+  static void _ensureTimezone() {
+    if (_tzReady) return;
+    tz_data.initializeTimeZones();
+    _tzReady = true;
+  }
+
+  /// Replaces every scheduled reminder with [reminders]. Cancels the whole
+  /// reminder id range first, so plan switches, edits and toggle changes can
+  /// never leave duplicates or stale alarms behind. Exact alarms are used
+  /// when Android grants them, inexact otherwise — a reminder a few minutes
+  /// late beats no reminder at all.
+  static Future<void> rescheduleReminders(
+    List<PlannedReminder> reminders,
+  ) async {
+    _ensureTimezone();
+    try {
+      final List<PendingNotificationRequest> pending =
+          await _plugin.pendingNotificationRequests();
+      for (final PendingNotificationRequest request in pending) {
+        if (request.id >= ReminderIds.idBase &&
+            request.id < ReminderIds.idBase + ReminderIds.idRange) {
+          await _plugin.cancel(request.id);
+        }
+      }
+      final bool exact =
+          await _android?.canScheduleExactNotifications() ?? false;
+      for (final PlannedReminder reminder in reminders) {
+        await _plugin.zonedSchedule(
+          reminder.id,
+          reminder.title,
+          reminder.body,
+          // Preserve the device-local instant; the plan's clock times are
+          // wall-clock in the device timezone (Asia/Damascus for the user).
+          tz.TZDateTime.from(reminder.when, tz.local),
+          NotificationDetails(android: reminder.channel.androidDetails),
+          androidScheduleMode: exact
+              ? AndroidScheduleMode.exactAllowWhileIdle
+              : AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          payload: 'reminder:${reminder.channel.name}',
+        );
+      }
+    } catch (_) {
+      // Permission denied / OEM restriction: scheduling retries on the next
+      // app open, plan change or resume.
+    }
+  }
+
   static Future<void> init({
     bool tasks = true,
     bool daily = true,
@@ -93,8 +169,16 @@ abstract final class FocusNotifications {
       const InitializationSettings(android: android),
       // A tap on the notification body only opens the app. It must never carry
       // an action: state reconciliation happens in FocusController on resume.
-      onDidReceiveNotificationResponse: (NotificationResponse response) {},
+      onDidReceiveNotificationResponse: (NotificationResponse response) =>
+          _handleTap(response.payload),
     );
+    try {
+      final NotificationAppLaunchDetails? launch =
+          await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) {
+        _handleTap(launch!.notificationResponse?.payload);
+      }
+    } catch (_) {}
     await applyPreferences(
       tasks: tasks,
       daily: daily,
@@ -191,8 +275,6 @@ abstract final class FocusNotifications {
   }
 
   static AndroidFlutterLocalNotificationsPlugin? get _android =>
-      _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
+      _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
 }

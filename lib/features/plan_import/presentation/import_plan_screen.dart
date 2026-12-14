@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/tokens.dart';
 import '../../../core/design/widgets/widgets.dart';
+import '../../../core/motion/khutati_motion.dart';
 import '../../../core/utils/format.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/providers.dart';
@@ -81,6 +82,7 @@ class _ImportPlanScreenState extends ConsumerState<ImportPlanScreen> {
       final MedxPreview preview = await _repo.fetchPreview(_link.text);
       if (!mounted) return;
       setState(() => _preview = preview);
+      await _showPreviewDialog(preview);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = _errorText(error));
@@ -89,21 +91,92 @@ class _ImportPlanScreenState extends ConsumerState<ImportPlanScreen> {
     }
   }
 
-  Future<void> _confirm() async {
-    final MedxPreview? preview = _preview;
-    if (preview == null || _busy) return;
-    setState(() => _busy = true);
-    try {
-      await _repo.saveAndActivate(preview);
-      if (!mounted) return;
-      showKToast(context, 'أصبحت خطتك جاهزة. بالتوفيق!');
-      context.go('/today');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = _errorText(error));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  /// Preview as a popup: the user sees the plan immediately after fetching,
+  /// without scrolling to find it below the fold.
+  Future<void> _showPreviewDialog(MedxPreview preview) async {
+    bool confirming = false;
+    String? dialogError;
+    await showKDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setDialogState) {
+          return KDialog(
+            title: 'معاينة خطتك',
+            eyebrow: 'تأكد قبل الاعتماد',
+            icon: Icons.route_rounded,
+            accent: context.palette.ok,
+            onClose:
+                confirming ? null : () => Navigator.of(dialogContext).pop(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _PreviewCard(preview: preview, bare: true),
+                const SizedBox(height: 10),
+                Text(
+                  'ستظهر مهامك في «اليوم» و«الخطة» و«التركيز» و«الإنجازات» '
+                  'بتصميم خطتي، وتُحفظ كاملة على جهازك وتعمل دون إنترنت '
+                  'حتى لو توقف الموقع. تقدمك الحالي لا يضيع، ويمكنك '
+                  'التبديل بين خططك متى شئت.',
+                  style: TextStyle(
+                    fontFamily: KTypography.bodyFamily,
+                    fontSize: KTypography.muteSize,
+                    height: 1.7,
+                    color: context.palette.mute,
+                  ),
+                ),
+                if (dialogError != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    dialogError!,
+                    style: TextStyle(
+                      fontFamily: KTypography.bodyFamily,
+                      fontSize: KTypography.muteSize,
+                      height: 1.6,
+                      color: context.palette.redtx,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: <KDialogAction>[
+              KDialogAction(
+                label: 'اعتماد هذه الخطة',
+                icon: Icons.check_rounded,
+                loading: confirming,
+                onPressed: confirming
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          confirming = true;
+                          dialogError = null;
+                        });
+                        try {
+                          await _repo.saveAndActivate(preview);
+                          if (!mounted) return;
+                          Navigator.of(dialogContext).pop();
+                          showKToast(context, 'أصبحت خطتك جاهزة. بالتوفيق!');
+                          context.go('/today');
+                        } catch (error) {
+                          setDialogState(() {
+                            confirming = false;
+                            dialogError = _errorText(error);
+                          });
+                        }
+                      },
+              ),
+            ],
+            secondaryActions: <KDialogAction>[
+              KDialogAction(
+                label: 'إلغاء',
+                variant: KButtonVariant.secondary,
+                onPressed:
+                    confirming ? null : () => Navigator.of(dialogContext).pop(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _openSite() async {
@@ -157,9 +230,9 @@ class _ImportPlanScreenState extends ConsumerState<ImportPlanScreen> {
           32,
         ),
         children: <Widget>[
-          _HeroCard(onOpenSite: _openSite),
+          _HeroCard(onOpenSite: _openSite).khutatiEntrance(context: context),
           const SizedBox(height: 20),
-          const _Steps(),
+          const _Steps().khutatiEntrance(index: 1, context: context),
           KSectionHeader(title: 'رابط خطتك'),
           KCard(
             child: Column(
@@ -212,47 +285,40 @@ class _ImportPlanScreenState extends ConsumerState<ImportPlanScreen> {
                   loading: _busy && _preview == null,
                   onPressed: _busy ? null : _fetch,
                 ),
-                if (_error != null) ...<Widget>[
-                  const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      fontFamily: KTypography.bodyFamily,
-                      fontSize: KTypography.muteSize,
-                      height: 1.6,
-                      color: palette.redtx,
-                    ),
-                  ),
-                ],
+                AnimatedSwitcher(
+                  duration: KhutatiMotion.reduced(context)
+                      ? Duration.zero
+                      : KhutatiMotion.fast,
+                  child: _error == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            _error!,
+                            style: TextStyle(
+                              fontFamily: KTypography.bodyFamily,
+                              fontSize: KTypography.muteSize,
+                              height: 1.6,
+                              color: palette.redtx,
+                            ),
+                          ),
+                        ),
+                ),
               ],
             ),
           ),
           if (_preview != null) ...<Widget>[
-            KSectionHeader(title: 'معاينة الخطة'),
-            _PreviewCard(preview: _preview!),
             const SizedBox(height: 12),
             KButton(
-              label: 'اعتماد هذه الخطة',
-              icon: Icons.check_rounded,
+              label: 'عرض معاينة الخطة',
+              icon: Icons.visibility_rounded,
+              variant: KButtonVariant.secondary,
               expand: true,
-              loading: _busy,
-              onPressed: _busy ? null : _confirm,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'ستظهر مهامك في «اليوم» و«الخطة» و«التركيز» و«الإنجازات» '
-              'بتصميم خطتي، وتعمل دون إنترنت. تقدمك الحالي لا يضيع.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: KTypography.bodyFamily,
-                fontSize: KTypography.muteSize,
-                height: 1.7,
-                color: palette.mute,
-              ),
+              onPressed: _busy ? null : () => _showPreviewDialog(_preview!),
             ),
           ],
           KSectionHeader(title: 'خططي'),
-          const _PlanSwitcher(),
+          const _PlanSwitcher().khutatiEntrance(index: 2, context: context),
         ],
       ),
     );
@@ -373,62 +439,62 @@ class _Steps extends StatelessWidget {
 }
 
 class _PreviewCard extends StatelessWidget {
-  const _PreviewCard({required this.preview});
+  const _PreviewCard({required this.preview, this.bare = false});
   final MedxPreview preview;
+  final bool bare;
 
   @override
   Widget build(BuildContext context) {
     final KhutatiPalette palette = context.palette;
     final MedxBuiltPlan built = preview.built;
     final int hours = built.totalMinutes ~/ 60;
-    return KCard(
-      accentColor: palette.ok,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            preview.name,
-            style: TextStyle(
-              fontFamily: KTypography.displayFamily,
-              height: 1.5,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: palette.tx,
-            ),
+    final Widget content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          preview.name,
+          style: TextStyle(
+            fontFamily: KTypography.displayFamily,
+            height: 1.5,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: palette.tx,
           ),
-          const SizedBox(height: 6),
-          Text(
-            'من ${KhutatiFormat.planDate(built.startDate)} '
-            'إلى ${KhutatiFormat.planDate(built.endDate)}',
-            style: TextStyle(
-              fontFamily: KTypography.bodyFamily,
-              fontSize: KTypography.muteSize,
-              color: palette.mute,
-            ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'من ${KhutatiFormat.planDate(built.startDate)} '
+          'إلى ${KhutatiFormat.planDate(built.endDate)}',
+          style: TextStyle(
+            fontFamily: KTypography.bodyFamily,
+            fontSize: KTypography.muteSize,
+            color: palette.mute,
           ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              KPill(label: 'الأيام', value: '${built.days}'),
-              KPill(label: 'المهام', value: '${built.tasks}'),
-              KPill(label: 'ساعات الدراسة', value: '$hours'),
-            ],
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            KPill(label: 'الأيام', value: '${built.days}'),
+            KPill(label: 'المهام', value: '${built.tasks}'),
+            KPill(label: 'ساعات الدراسة', value: '$hours'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          built.subjectNames.join(' · '),
+          style: TextStyle(
+            fontFamily: KTypography.bodyFamily,
+            fontSize: KTypography.muteSize,
+            height: 1.7,
+            color: palette.tx,
           ),
-          const SizedBox(height: 12),
-          Text(
-            built.subjectNames.join(' · '),
-            style: TextStyle(
-              fontFamily: KTypography.bodyFamily,
-              fontSize: KTypography.muteSize,
-              height: 1.7,
-              color: palette.tx,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
+    if (bare) return content;
+    return KCard(accentColor: palette.ok, child: content);
   }
 }
 

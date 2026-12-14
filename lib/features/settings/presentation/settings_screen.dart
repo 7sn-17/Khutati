@@ -22,6 +22,7 @@ import '../../../core/settings/notification_prefs.dart';
 import '../../../core/settings/reduce_motion_controller.dart';
 import '../../../core/settings/theme_mode_controller.dart';
 import '../../../core/sound/sound_effects.dart';
+import '../../../data/providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../auth/application/auth_providers.dart';
 import '../../auth/presentation/account_section.dart';
@@ -49,6 +50,9 @@ class SettingsScreen extends ConsumerWidget {
     final bool soundEnabled = ref.watch(soundEffectsEnabledProvider);
     final bool signedIn = ref.watch(isSignedInProvider);
     final NotificationPrefs prefs = ref.watch(notificationPrefsProvider);
+    final bool importedPlanActive =
+        (ref.watch(activePlanProvider).valueOrNull?.id ?? 'medx-68') !=
+            'medx-68';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -111,7 +115,9 @@ class SettingsScreen extends ConsumerWidget {
         _SettingsNavRow(
           icon: Icons.event_available_rounded,
           title: l10n.settingsPracticalDays,
-          subtitle: l10n.settingsPracticalDaysSubtitle,
+          subtitle: importedPlanActive
+              ? 'خطتك المستوردة تحمل أيام عمليها وأوقاتها'
+              : l10n.settingsPracticalDaysSubtitle,
           onTap: () => context.push('/settings/practical-days'),
         ),
         const SizedBox(height: KMetrics.cardGap),

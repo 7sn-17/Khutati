@@ -10,6 +10,7 @@ import '../../../core/motion/haptics.dart';
 import '../../../core/motion/press_scale.dart';
 import '../../../core/sound/sound_effects.dart';
 import '../../../core/utils/format.dart';
+import '../../../data/providers.dart';
 import '../../../data/repositories/schedule_repository.dart';
 import '../../../domain/plan/practical_weekdays.dart';
 import '../../../l10n/l10n.dart';
@@ -73,28 +74,35 @@ class _PracticalDaysScreenState extends ConsumerState<PracticalDaysScreen> {
           ),
         ),
       ),
-      body: settings.when(
-        data: (PracticalDaysSettings value) {
-          _selection ??= value.selected.toSet();
-          return _body(value);
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (Object error, StackTrace stack) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              context.l10n.pdLoadError,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: KTypography.bodyFamily,
-                fontSize: KTypography.muteSize,
-                color: _palette.mute,
+      body: _isImportedPlanActive(ref)
+          ? _ImportedPlanNotice(palette: _palette)
+          : settings.when(
+              data: (PracticalDaysSettings value) {
+                _selection ??= value.selected.toSet();
+                return _body(value);
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (Object error, StackTrace stack) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    context.l10n.pdLoadError,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: KTypography.bodyFamily,
+                      fontSize: KTypography.muteSize,
+                      color: _palette.mute,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
     );
+  }
+
+  bool _isImportedPlanActive(WidgetRef ref) {
+    final plan = ref.watch(activePlanProvider).valueOrNull;
+    return plan != null && plan.id != 'medx-68';
   }
 
   Widget _body(PracticalDaysSettings value) {
@@ -102,8 +110,7 @@ class _PracticalDaysScreenState extends ConsumerState<PracticalDaysScreen> {
     final Set<int> selected = _selection!;
     final List<int> ordered = _ordered(selected);
     final bool dirty = !_sameDays(ordered, value.selected);
-    final bool canSave =
-        ordered.isNotEmpty &&
+    final bool canSave = ordered.isNotEmpty &&
         ordered.length <= PracticalWeekdays.maxDays &&
         dirty;
 
@@ -244,9 +251,8 @@ class _PracticalDaysScreenState extends ConsumerState<PracticalDaysScreen> {
 
     setState(() => _busy = true);
     try {
-      final SchedulePreview preview = await ref
-          .read(practicalDaysActionsProvider)
-          .preview(selected);
+      final SchedulePreview preview =
+          await ref.read(practicalDaysActionsProvider).preview(selected);
       if (!mounted) return;
       setState(() => _busy = false);
 
@@ -563,9 +569,8 @@ class _DayCard extends StatelessWidget {
           duration: const Duration(milliseconds: KMotion.navMs),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
-            color: selected
-                ? palette.gold.withValues(alpha: 0.14)
-                : palette.card2,
+            color:
+                selected ? palette.gold.withValues(alpha: 0.14) : palette.card2,
             borderRadius: BorderRadius.circular(KMetrics.cardRadius),
             border: Border.all(
               color: selected ? palette.gold : palette.line,
@@ -796,13 +801,13 @@ class _PreviewBody extends StatelessWidget {
           icon: finishDelta > 0
               ? Icons.schedule_rounded
               : finishDelta < 0
-              ? Icons.fast_forward_rounded
-              : Icons.flag_rounded,
+                  ? Icons.fast_forward_rounded
+                  : Icons.flag_rounded,
           text: finishDelta == 0
               ? l10n.pdImpactFinishSame
               : finishDelta > 0
-              ? l10n.pdImpactFinishLater(finishDelta)
-              : l10n.pdImpactFinishEarlier(-finishDelta),
+                  ? l10n.pdImpactFinishLater(finishDelta)
+                  : l10n.pdImpactFinishEarlier(-finishDelta),
           palette: palette,
           tint: finishDelta == 0 ? palette.mute : palette.gold,
         ),
@@ -850,14 +855,12 @@ class _PreviewBody extends StatelessWidget {
   }
 
   static String _days(List<int> weekdays) {
-    return weekdays
-        .map((int weekday) {
-          final DateTime date = DateTime(2026, 11, 16 + weekday - 1);
-          return KhutatiFormat.westernDigits(
-            DateFormat('EEEE', 'ar').format(date),
-          );
-        })
-        .join(' و');
+    return weekdays.map((int weekday) {
+      final DateTime date = DateTime(2026, 11, 16 + weekday - 1);
+      return KhutatiFormat.westernDigits(
+        DateFormat('EEEE', 'ar').format(date),
+      );
+    }).join(' و');
   }
 }
 
@@ -916,18 +919,18 @@ class _ImpactRow extends StatelessWidget {
     final Color tint = tasks > 0
         ? palette.ok
         : tasks < 0
-        ? palette.redtx
-        : palette.mute;
+            ? palette.redtx
+            : palette.mute;
     final IconData icon = tasks > 0
         ? Icons.add_circle_rounded
         : tasks < 0
-        ? Icons.remove_circle_rounded
-        : Icons.swap_horiz_rounded;
+            ? Icons.remove_circle_rounded
+            : Icons.swap_horiz_rounded;
     final String label = tasks > 0
         ? l10n.pdImpactAdded(tasks)
         : tasks < 0
-        ? l10n.pdImpactRemoved(-tasks)
-        : l10n.pdImpactTimeOnly;
+            ? l10n.pdImpactRemoved(-tasks)
+            : l10n.pdImpactTimeOnly;
     final String time = minutes == 0
         ? ''
         : '${minutes > 0 ? '+' : '−'}${format.duration(minutes.abs())}';
@@ -979,6 +982,86 @@ class _ImpactRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Shown when a personal imported plan is active: it already carries its own
+/// practical (lab) days and exact times from the MedX builder, so the
+/// built-in plan's practical-weekday redistribution does not apply to it.
+class _ImportedPlanNotice extends StatelessWidget {
+  const _ImportedPlanNotice({required this.palette});
+  final KhutatiPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        KMetrics.appPaddingX,
+        4,
+        KMetrics.appPaddingX,
+        32,
+      ),
+      children: <Widget>[
+        KCard(
+          accentColor: palette.gold,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.event_available_rounded,
+                      color: palette.gold, size: 26),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'خطتك المستوردة تحمل أيام عمليها',
+                      style: TextStyle(
+                        fontFamily: KTypography.displayFamily,
+                        height: 1.5,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.tx,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'أيام العملي وأوقات الدراسة في خطتك الشخصية مضبوطة أصلاً '
+                'من موقع بروفيسور ميدكس، لذلك لا تُعاد جدولتها من هنا '
+                'حتى لا تتغير أوقاتك. لتغيير أيام العملي عدّل خطتك في '
+                'الموقع ثم حدّثها من «استيراد خطتي»، ولنقل مهمة أو '
+                'تعديل وقتها استخدم «إعادة جدولة المهام» — يعمل على '
+                'خطتك المستوردة كما هو.',
+                style: TextStyle(
+                  fontFamily: KTypography.bodyFamily,
+                  fontSize: KTypography.muteSize,
+                  height: 1.8,
+                  color: palette.mute,
+                ),
+              ),
+              const SizedBox(height: 14),
+              KButton(
+                label: 'استيراد خطتي وتحديثها',
+                icon: Icons.route_rounded,
+                variant: KButtonVariant.secondary,
+                expand: true,
+                onPressed: () => context.push('/settings/import-plan'),
+              ),
+              const SizedBox(height: 8),
+              KButton(
+                label: 'إعادة جدولة المهام',
+                icon: Icons.swap_vert_rounded,
+                variant: KButtonVariant.secondary,
+                expand: true,
+                onPressed: () => context.push('/settings/reschedule'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
