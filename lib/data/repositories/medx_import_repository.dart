@@ -30,7 +30,8 @@ class MedxImportRepository {
 
   static const String activePlanKey = 'plan.active_source_v1';
   static const String builtinSource = 'builtin';
-  static const String siteUrl = 'https://studyplan.medx-application.com';
+  static const String siteUrl = kMedxSiteUrl;
+  static const String altSiteUrl = kMedxAltSiteUrl;
 
   Future<String> activeSource() async {
     final SettingRow? row = await (_db.select(_db.appSettings)
@@ -66,20 +67,34 @@ class MedxImportRepository {
   /// Fetches a plan by link/id and rebuilds it locally. Writes nothing;
   /// the caller shows the preview and confirms with [saveAndActivate].
   Future<MedxPreview> fetchPreview(String linkOrId) async {
-    final String? id = medxPlanIdFromLink(linkOrId);
-    if (id == null) {
+    final MedxPlanLink? link = medxPlanLinkFromInput(linkOrId);
+    if (link == null) {
       throw const MedxException('badLink');
     }
-    final http.Response response;
-    try {
-      response = await _http.get(
-        Uri.parse('$siteUrl/api/plan/$id'),
-        headers: const <String, String>{'cache-control': 'no-store'},
-      ).timeout(const Duration(seconds: 20));
-    } catch (_) {
-      throw const MedxException('network');
+    // Fetch from the link's own site. A bare id has no site, so if the
+    // main site does not know it, try the second site before giving up.
+    final bool bareId = !linkOrId.contains('/');
+    final List<String> origins = bareId ? kMedxSiteUrls : <String>[link.origin];
+    http.Response? found;
+    String origin = link.origin;
+    for (final String candidate in origins) {
+      final http.Response response;
+      try {
+        response = await _http.get(
+          Uri.parse('$candidate/api/plan/${link.id}'),
+          headers: const <String, String>{'cache-control': 'no-store'},
+        ).timeout(const Duration(seconds: 20));
+      } catch (_) {
+        throw const MedxException('network');
+      }
+      if (response.statusCode == 404) continue;
+      found = response;
+      origin = candidate;
+      break;
     }
-    if (response.statusCode == 404) throw const MedxException('notFound');
+    if (found == null) throw const MedxException('notFound');
+    final http.Response response = found;
+    final String id = link.id;
     if (response.statusCode != 200) throw const MedxException('network');
     // A changed site structure must surface as a friendly "badData", never
     // as an uncaught FormatException/TypeError.
@@ -96,7 +111,7 @@ class MedxImportRepository {
       throw const MedxException('badData');
     }
     try {
-      return await buildPreview(id, data);
+      return await buildPreview(id, data, origin: origin);
     } on MedxException {
       rethrow;
     } catch (_) {
@@ -107,8 +122,9 @@ class MedxImportRepository {
   /// Rebuilds a preview from already-fetched settings (also used by tests).
   Future<MedxPreview> buildPreview(
     String id,
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    String origin = kMedxSiteUrl,
+  }) async {
     final MedxPlanSettings settings = MedxPlanSettings.fromJson(data);
     final List<MedxSubject> catalog = parseMedxCatalog(
       await rootBundle.loadString(kMedxCatalogAsset),
@@ -125,10 +141,12 @@ class MedxImportRepository {
       sourceId: id,
       planName: name,
       physAqbiqChapters: physAqbiq,
+      sourceOrigin: origin,
     );
     // Validate through the same strict parser the template importer uses.
     PlanDataset.parse(built.datasetJson, builtin: false);
     return MedxPreview(
+      origin: origin,
       sourceId: id,
       name: name,
       settingsJson: jsonEncode(data),
@@ -143,7 +161,7 @@ class MedxImportRepository {
           ImportedPlansCompanion.insert(
             sourceId: preview.sourceId,
             name: preview.name,
-            link: '$siteUrl/p/${preview.sourceId}',
+            link: preview.link,
             settingsJson: preview.settingsJson,
             datasetJson: preview.built.datasetJson,
             updatedAt: now,
@@ -160,7 +178,10 @@ class MedxImportRepository {
   /// Re-fetches the active imported plan from its link and re-activates it.
   /// Progress rows are untouched, so nothing the user marked is lost.
   Future<MedxPreview> updateFromLink(String sourceId) async {
-    final MedxPreview preview = await fetchPreview(sourceId);
+    final ImportedPlanRow? row = await (_db.select(_db.importedPlans)
+          ..where((ImportedPlans t) => t.sourceId.equals(sourceId)))
+        .getSingleOrNull();
+    final MedxPreview preview = await fetchPreview(row?.link ?? sourceId);
     await saveAndActivate(preview);
     return preview;
   }
@@ -185,7 +206,11 @@ class MedxImportRepository {
     try {
       final Object? data = jsonDecode(row.settingsJson);
       if (data is! Map<String, dynamic>) return row.datasetJson;
-      final MedxPreview preview = await buildPreview(row.sourceId, data);
+      final MedxPreview preview = await buildPreview(
+        row.sourceId,
+        data,
+        origin: medxPlanLinkFromInput(row.link)?.origin ?? kMedxSiteUrl,
+      );
       if (preview.built.datasetJson == row.datasetJson) {
         return row.datasetJson;
       }
@@ -284,14 +309,18 @@ class MedxImportRepository {
 
 class MedxPreview {
   const MedxPreview({
+    this.origin = kMedxSiteUrl,
     required this.sourceId,
     required this.name,
     required this.settingsJson,
     required this.built,
   });
 
+  final String origin;
   final String sourceId;
   final String name;
+
+  String get link => '$origin/p/$sourceId';
   final String settingsJson;
   final MedxBuiltPlan built;
 }

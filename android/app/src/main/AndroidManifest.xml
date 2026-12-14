@@ -54,6 +54,10 @@
                     android:scheme="https"
                     android:host="studyplan.medx-application.com"
                     android:pathPrefix="/p/" />
+                <data
+                    android:scheme="https"
+                    android:host="medex-plan.netlify.app"
+                    android:pathPrefix="/p/" />
             </intent-filter>
         </activity>
         <service

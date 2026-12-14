@@ -14,11 +14,9 @@ void main() {
       catalog = parseMedxCatalog(
         File('assets/medx_catalog.json').readAsStringSync(),
       );
-      settingsJson =
-          jsonDecode(
-                File('test/fixtures/medx_hassan_plan.json').readAsStringSync(),
-              )
-              as Map<String, dynamic>;
+      settingsJson = jsonDecode(
+        File('test/fixtures/medx_hassan_plan.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
     });
 
     test('catalog carries all five subjects and 665 videos', () {
@@ -41,8 +39,63 @@ void main() {
         '7FcQnupe',
       );
       expect(medxPlanIdFromLink(' 7FcQnupe '), '7FcQnupe');
+      expect(
+        medxPlanIdFromLink('https://medex-plan.netlify.app/p/7B3KHcaL'),
+        '7B3KHcaL',
+      );
+      expect(
+        medxPlanLinkFromInput('https://medex-plan.netlify.app/p/7B3KHcaL')
+            ?.origin,
+        kMedxAltSiteUrl,
+      );
+      expect(
+        medxPlanLinkFromInput(
+          'https://studyplan.medx-application.com/p/7FcQnupe',
+        )?.origin,
+        kMedxSiteUrl,
+      );
       expect(medxPlanIdFromLink('https://example.com/p/7FcQnupe'), isNull);
       expect(medxPlanIdFromLink(''), isNull);
+    });
+
+    test('rebuilds second-site (netlify) plan from its payload', () {
+      final Map<String, dynamic> netlifyJson = jsonDecode(
+        File('test/fixtures/medx_netlify_plan.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      final MedxBuiltPlan built = buildMedxPlan(
+        catalog: catalog,
+        settings: MedxPlanSettings.fromJson(netlifyJson),
+        sourceId: '7B3KHcaL',
+        planName: 'خطة فاطمة',
+        sourceOrigin: kMedxAltSiteUrl,
+      );
+      expect(built.startDate, DateTime(2026, 12, 15));
+      expect(built.endDate, DateTime(2027, 1, 25));
+      expect(built.days, 42);
+      expect(built.tasks, greaterThan(0));
+      final Map<String, dynamic> dataset =
+          jsonDecode(built.datasetJson) as Map<String, dynamic>;
+      expect(
+        (dataset['meta'] as Map<String, dynamic>)['source'],
+        'https://medex-plan.netlify.app/p/7B3KHcaL',
+      );
+      // labDays {"3":1,"4":1} = Wednesday + Thursday labs.
+      final List<dynamic> days = dataset['days'] as List<dynamic>;
+      for (final dynamic d in days) {
+        final Map<String, dynamic> day = d as Map<String, dynamic>;
+        final DateTime date = DateTime.parse(day['date'] as String);
+        final bool labWeekday = date.weekday == DateTime.wednesday ||
+            date.weekday == DateTime.thursday;
+        if (day['type'] == 'practical') {
+          expect(labWeekday, isTrue, reason: 'practical on $date');
+        }
+      }
+      expect(
+        days.where(
+          (dynamic d) => (d as Map<String, dynamic>)['type'] == 'practical',
+        ),
+        isNotEmpty,
+      );
     });
 
     test('rebuilds Hassan plan exactly as the site summary', () {
@@ -67,10 +120,49 @@ void main() {
       expect(dataset.itemCount, 638);
       // Per-day loads printed by the site (sum.pd).
       const List<int> expectedLoads = <int>[
-        656, 638, 652, 674, 632, 300, 644, 676, 650, 648, 662, 608, 322,
-        542, 666, 646, 652, 666, 676, 282, 670, 650, 670, 640, 672, 668,
-        338, 686, 634, 668, 652, 650, 648, 318, 654, 662, 670, 626, 660,
-        648, 342, 626, 568,
+        656,
+        638,
+        652,
+        674,
+        632,
+        300,
+        644,
+        676,
+        650,
+        648,
+        662,
+        608,
+        322,
+        542,
+        666,
+        646,
+        652,
+        666,
+        676,
+        282,
+        670,
+        650,
+        670,
+        640,
+        672,
+        668,
+        338,
+        686,
+        634,
+        668,
+        652,
+        650,
+        648,
+        318,
+        654,
+        662,
+        670,
+        626,
+        660,
+        648,
+        342,
+        626,
+        568,
       ];
       expect(
         dataset.days.map((PlanDay d) => d.totalMinutes).toList(),
@@ -88,8 +180,7 @@ void main() {
       // the value as a weekday put Hassan's Sunday lab on Monday, so day 6
       // (Sun 20 Dec, 8 tasks, 5h) showed «يوم دراسة» and day 7 (Mon,
       // 21 tasks, 10h44) showed «يوم عملي».
-      final MedxPlanSettings settings =
-          MedxPlanSettings.fromJson(settingsJson);
+      final MedxPlanSettings settings = MedxPlanSettings.fromJson(settingsJson);
       expect(settings.labWeekdays, <int>[0]); // Sunday, not Monday (1)
 
       final MedxBuiltPlan built = buildMedxPlan(
@@ -186,8 +277,7 @@ void main() {
           expect(
             day.type == PlanDayTypes.practical,
             expectedWeekdays.contains(day.date.weekday),
-            reason:
-                'labDays=$raw day ${day.dayNumber} ${day.date} '
+            reason: 'labDays=$raw day ${day.dayNumber} ${day.date} '
                 'weekday ${day.date.weekday} type ${day.type}',
           );
         }

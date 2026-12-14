@@ -123,10 +123,12 @@ class MedxPlanSettings {
 
   factory MedxPlanSettings.fromJson(Map<String, dynamic> o) {
     if (o['v'] != 1) throw const MedxException('unsupported plan version');
-    final Map<String, dynamic> s =
-        o['s'] is Map ? (o['s'] as Map).cast<String, dynamic>() : <String, dynamic>{};
-    final Map<String, dynamic> sc =
-        o['sc'] is Map ? (o['sc'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+    final Map<String, dynamic> s = o['s'] is Map
+        ? (o['s'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final Map<String, dynamic> sc = o['sc'] is Map
+        ? (o['sc'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
     List<({String from, String to})> sessions(Object? raw) =>
         <({String from, String to})>[
           if (raw is List)
@@ -140,8 +142,9 @@ class MedxPlanSettings {
     Object? weekAt(int wd) => rawWeek is List
         ? (wd < rawWeek.length ? rawWeek[wd] : null)
         : (rawWeek is Map ? rawWeek['$wd'] : null);
-    final Map<String, dynamic> me =
-        o['me'] is Map ? (o['me'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+    final Map<String, dynamic> me = o['me'] is Map
+        ? (o['me'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
     // Ticks arrive as a map, or as an empty list when nothing is ticked.
     final Map<String, dynamic> t = o['t'] is Map
         ? (o['t'] as Map).cast<String, dynamic>()
@@ -449,6 +452,7 @@ MedxBuiltPlan buildMedxPlan({
   required String sourceId,
   required String planName,
   List<MedxChapter>? physAqbiqChapters,
+  String sourceOrigin = kMedxSiteUrl,
 }) {
   // Medical physics has two teachers on the site with different video
   // catalogs; the plan's teacher choice decides which one rebuilds.
@@ -730,6 +734,7 @@ MedxBuiltPlan buildMedxPlan({
     sourceId: sourceId,
     planName: planName,
     need: need,
+    sourceOrigin: sourceOrigin,
   );
 }
 
@@ -774,6 +779,7 @@ MedxBuiltPlan _toDataset({
   required String sourceId,
   required String planName,
   required int need,
+  String sourceOrigin = kMedxSiteUrl,
 }) {
   String itemId(_Atom a) => a.kind == 'v'
       ? 'medx-$sourceId-${a.sub.id}-${a.ci}-${a.vi}'
@@ -888,7 +894,7 @@ MedxBuiltPlan _toDataset({
   final Map<String, Object?> dataset = <String, Object?>{
     'meta': <String, Object?>{
       'name': planName,
-      'source': 'https://studyplan.medx-application.com/p/$sourceId',
+      'source': '$sourceOrigin/p/$sourceId',
       'startDate': _iso(days.first.date),
       'endDate': _iso(days.last.date),
       'totalDays': days.length,
@@ -928,13 +934,37 @@ MedxBuiltPlan _toDataset({
   );
 }
 
-/// Extracts the plan id from a pasted MedX link (or a bare id).
-String? medxPlanIdFromLink(String input) {
+/// The two official MedX plan sites. Both serve the same plan API shape;
+/// a plan must be fetched from the origin its link came from.
+const String kMedxSiteUrl = 'https://studyplan.medx-application.com';
+const String kMedxAltSiteUrl = 'https://medex-plan.netlify.app';
+const List<String> kMedxSiteUrls = <String>[kMedxSiteUrl, kMedxAltSiteUrl];
+
+/// A parsed MedX plan link: which site it came from, and the plan id.
+class MedxPlanLink {
+  const MedxPlanLink({required this.origin, required this.id});
+
+  final String origin;
+  final String id;
+
+  String get url => '$origin/p/$id';
+}
+
+/// Parses a pasted MedX link from either site (or a bare id, which
+/// defaults to the main site).
+MedxPlanLink? medxPlanLinkFromInput(String input) {
   final String text = input.trim();
-  final RegExpMatch? m =
-      RegExp(r'studyplan\.medx-application\.com/p/([A-Za-z0-9]{6,12})')
-          .firstMatch(text);
-  if (m != null) return m[1];
-  if (RegExp(r'^[A-Za-z0-9]{6,12}$').hasMatch(text)) return text;
+  final RegExpMatch? m = RegExp(
+    r'(studyplan\.medx-application\.com|medex-plan\.netlify\.app)/p/([A-Za-z0-9]{6,12})',
+  ).firstMatch(text);
+  if (m != null) {
+    return MedxPlanLink(origin: 'https://${m[1]}', id: m[2]!);
+  }
+  if (RegExp(r'^[A-Za-z0-9]{6,12}$').hasMatch(text)) {
+    return MedxPlanLink(origin: kMedxSiteUrl, id: text);
+  }
   return null;
 }
+
+/// Extracts the plan id from a pasted MedX link (or a bare id).
+String? medxPlanIdFromLink(String input) => medxPlanLinkFromInput(input)?.id;

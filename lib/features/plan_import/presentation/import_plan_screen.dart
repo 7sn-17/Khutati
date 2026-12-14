@@ -19,10 +19,13 @@ import '../../../domain/plan/medx_plan.dart';
 /// here. The plan is rebuilt locally and shown in Khutati's own design;
 /// afterwards it lives on the device and works fully offline.
 class ImportPlanScreen extends ConsumerStatefulWidget {
-  const ImportPlanScreen({super.key, this.initialPlanId});
+  const ImportPlanScreen({super.key, this.initialPlanId, this.initialOrigin});
 
   /// Set when opened from a MedX plan deep link; fetched automatically.
   final String? initialPlanId;
+
+  /// Which MedX site the deep link came from, if known.
+  final String? initialOrigin;
 
   @override
   ConsumerState<ImportPlanScreen> createState() => _ImportPlanScreenState();
@@ -47,7 +50,8 @@ class _ImportPlanScreenState extends ConsumerState<ImportPlanScreen> {
     super.initState();
     final String? id = widget.initialPlanId;
     if (id != null && id.isNotEmpty) {
-      _link.text = '${MedxImportRepository.siteUrl}/p/$id';
+      _link.text =
+          '${widget.initialOrigin ?? MedxImportRepository.siteUrl}/p/$id';
       WidgetsBinding.instance.addPostFrameCallback((_) => _fetch());
     }
   }
