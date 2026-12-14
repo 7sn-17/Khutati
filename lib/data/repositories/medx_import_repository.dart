@@ -113,6 +113,9 @@ class MedxImportRepository {
     final List<MedxSubject> catalog = parseMedxCatalog(
       await rootBundle.loadString(kMedxCatalogAsset),
     );
+    final List<MedxChapter> physAqbiq = parseMedxPhysAqbiq(
+      await rootBundle.loadString(kMedxPhysAqbiqAsset),
+    );
     final String name = settings.ownerName.isEmpty
         ? 'خطتي الشخصية'
         : 'خطة ${settings.ownerName} لإنهاء المنهاج';
@@ -121,6 +124,7 @@ class MedxImportRepository {
       settings: settings,
       sourceId: id,
       planName: name,
+      physAqbiqChapters: physAqbiq,
     );
     // Validate through the same strict parser the template importer uses.
     PlanDataset.parse(built.datasetJson, builtin: false);
@@ -166,7 +170,36 @@ class MedxImportRepository {
           ..where((ImportedPlans t) => t.sourceId.equals(sourceId)))
         .getSingleOrNull();
     if (row == null) throw const MedxException('notFound');
-    await _activateDataset(row.datasetJson, 'medx-$sourceId', sourceId);
+    await _activateDataset(
+      await _healedDataset(row),
+      'medx-$sourceId',
+      sourceId,
+    );
+  }
+
+  /// Rebuilds the dataset from the stored raw settings, so plans imported
+  /// by an older build self-heal when the conversion logic is fixed (the
+  /// lab-weekday mapping shipped wrong in 1.1.0: Sunday's lab landed on
+  /// Monday). Falls back to the stored dataset if rebuilding fails.
+  Future<String> _healedDataset(ImportedPlanRow row) async {
+    try {
+      final Object? data = jsonDecode(row.settingsJson);
+      if (data is! Map<String, dynamic>) return row.datasetJson;
+      final MedxPreview preview = await buildPreview(row.sourceId, data);
+      if (preview.built.datasetJson == row.datasetJson) {
+        return row.datasetJson;
+      }
+      await (_db.update(_db.importedPlans)
+            ..where((ImportedPlans t) => t.sourceId.equals(row.sourceId)))
+          .write(
+        ImportedPlansCompanion(
+          datasetJson: Value<String>(preview.built.datasetJson),
+        ),
+      );
+      return preview.built.datasetJson;
+    } catch (_) {
+      return row.datasetJson;
+    }
   }
 
   Future<void> activateBuiltin() async {
@@ -237,13 +270,14 @@ class MedxImportRepository {
           ..where((ImportedPlans t) => t.sourceId.equals(source)))
         .getSingleOrNull();
     if (row == null) return false;
+    final String datasetJson = await _healedDataset(row);
     final PlanRow? current = await PlanImporter(_db).currentPlan();
     if (current != null &&
         current.id == 'medx-$source' &&
-        current.datasetVersion == PlanImporter.versionOf(row.datasetJson)) {
+        current.datasetVersion == PlanImporter.versionOf(datasetJson)) {
       return true;
     }
-    await _activateDataset(row.datasetJson, 'medx-$source', source);
+    await _activateDataset(datasetJson, 'medx-$source', source);
     return true;
   }
 }

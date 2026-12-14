@@ -24,17 +24,14 @@ class PlannedReminder {
 /// Reminder notification ids live in [idBase, idBase + idRange) so a
 /// reschedule can cancel exactly its own set and never touch the focus
 /// timer alerts (1001/1002).
+///
+/// Ids are assigned sequentially (idBase + position) after sorting, never
+/// hashed: with ~140 reminders a week, hashing into a 9000 range collides
+/// more often than not (birthday bound), and a collided id silently
+/// overwrites another reminder's alarm — it simply never fires.
 abstract final class ReminderIds {
   static const int idBase = 10000;
   static const int idRange = 9000;
-
-  static int forKey(String key) {
-    int hash = 0;
-    for (final int unit in key.codeUnits) {
-      hash = (hash * 31 + unit) & 0x7fffffff;
-    }
-    return idBase + hash % idRange;
-  }
 }
 
 /// Builds the next [horizonDays] of reminders from the effective schedule —
@@ -65,7 +62,6 @@ List<PlannedReminder> planReminders({
     final List<ScheduledTask> remaining = tasks
         .where((ScheduledTask t) => !completedTaskIds.contains(t.task.id))
         .toList();
-    final String dateKey = '${date.year}-${date.month}-${date.day}';
 
     if (prefs.daily) {
       final DateTime when = DateTime(date.year, date.month, date.day, 7);
@@ -76,7 +72,7 @@ List<PlannedReminder> planReminders({
         );
         out.add(
           PlannedReminder(
-            id: ReminderIds.forKey('daily-$dateKey'),
+            id: 0,
             channel: KhutatiNotificationChannel.daily,
             when: when,
             title: day.isRest ? 'يوم راحة' : 'صباح الخير، يومك الدراسي جاهز',
@@ -100,7 +96,7 @@ List<PlannedReminder> planReminders({
         if (!when.isAfter(now)) continue;
         out.add(
           PlannedReminder(
-            id: ReminderIds.forKey('task-${task.task.id}-$dateKey'),
+            id: 0,
             channel: KhutatiNotificationChannel.tasks,
             when: when,
             title: 'مهمة بعد 10 دقائق',
@@ -115,7 +111,7 @@ List<PlannedReminder> planReminders({
       if (when.isAfter(now)) {
         out.add(
           PlannedReminder(
-            id: ReminderIds.forKey('review-$dateKey'),
+            id: 0,
             channel: KhutatiNotificationChannel.review,
             when: when,
             title: 'مراجعة المساء',
@@ -130,9 +126,23 @@ List<PlannedReminder> planReminders({
   }
 
   out.sort((PlannedReminder a, PlannedReminder b) => a.when.compareTo(b.when));
-  // Android caps pending alarms per app; a week of tasks stays well under it,
-  // but never hand the platform an unbounded list.
-  return out.length <= 120 ? out : out.sublist(0, 120);
+  // A full week is ~140 reminders (18 tasks/day + daily + review); the cap
+  // must cover the whole horizon or the last days silently lose theirs.
+  // Android's per-app pending-alarm quota is far above this, but never hand
+  // the platform an unbounded list.
+  final List<PlannedReminder> capped =
+      out.length <= 250 ? out : out.sublist(0, 250);
+  // Sequential ids: unique by construction, inside the reminder range.
+  return <PlannedReminder>[
+    for (int i = 0; i < capped.length; i++)
+      PlannedReminder(
+        id: ReminderIds.idBase + i,
+        channel: capped[i].channel,
+        when: capped[i].when,
+        title: capped[i].title,
+        body: capped[i].body,
+      ),
+  ];
 }
 
 String _hoursLabel(int minutes) {

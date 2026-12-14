@@ -76,6 +76,20 @@ class MedxSubject {
   final List<MedxChapter> chapters;
 }
 
+List<MedxChapter> _parseChapters(Object? raw) => <MedxChapter>[
+      if (raw is List)
+        for (final Object? c in raw)
+          if (c is Map<String, dynamic>)
+            MedxChapter(c['name'] as String, <(String, int)>[
+              for (final Object? v in c['videos'] as List<Object?>)
+                if (v is List<Object?>) (v[0] as String, (v[1] as num).toInt()),
+            ]),
+    ];
+
+/// Alternate physics chapters (PHYS_AQBIQ on the site).
+List<MedxChapter> parseMedxPhysAqbiq(String jsonText) =>
+    _parseChapters(jsonDecode(jsonText));
+
 List<MedxSubject> parseMedxCatalog(String jsonText) {
   final Object? root = jsonDecode(jsonText);
   if (root is! List) throw const MedxException('catalog must be a list');
@@ -87,15 +101,7 @@ List<MedxSubject> parseMedxCatalog(String jsonText) {
           group: raw['group'] as String,
           name: raw['name'] as String,
           teacher: raw['teacher'] as String? ?? '',
-          chapters: <MedxChapter>[
-            for (final Object? c in raw['chapters'] as List<Object?>)
-              if (c is Map<String, dynamic>)
-                MedxChapter(c['name'] as String, <(String, int)>[
-                  for (final Object? v in c['videos'] as List<Object?>)
-                    if (v is List<Object?>)
-                      (v[0] as String, (v[1] as num).toInt()),
-                ]),
-          ],
+          chapters: _parseChapters(raw['chapters']),
         ),
   ];
 }
@@ -168,15 +174,18 @@ class MedxPlanSettings {
       allSessions: sessions(sc['a']),
       start: '${o['start']}',
       end: '${o['end']}',
-      labWeekdays: <int>[
-        if (o['labDays'] is List)
-          for (final Object? d in o['labDays'] as List)
-            if (d is num) d.toInt(),
-      ],
+      // labDays is a weekday-keyed flag map on the site ({0:1} = Sunday,
+      // JS getDay numbering). The server compacts sequential numeric keys
+      // into a JSON list, so {0:1} arrives as [1] — the LIST INDEX is the
+      // weekday and the value is the flag, never the other way round.
+      // Non-sequential keys arrive as a map ({"1":1} = Monday). Reading
+      // [1] as "weekday 1" shifted Hassan's Sunday lab onto Monday.
+      labWeekdays: _labWeekdays(o['labDays']),
       ownerName: '${me['n'] ?? ''}'.trim(),
+      // The site stores ticks as 1 (state.ticks[id] = 1), not true.
       ticks: <String, bool>{
         for (final MapEntry<String, dynamic> e in t.entries)
-          e.key: e.value == true,
+          e.key: e.value == true || (e.value is num && e.value != 0),
       },
     );
   }
@@ -193,6 +202,31 @@ class MedxPlanSettings {
   final List<int> labWeekdays;
   final String ownerName;
   final Map<String, bool> ticks;
+}
+
+/// Weekdays (JS getDay: Sunday=0 … Saturday=6) flagged practical in a raw
+/// `labDays` value, in either wire shape: a compacted list whose index is
+/// the weekday ([1] = Sunday, [null, 1] / [0, 1] = Monday) or a
+/// weekday-keyed map ({"0": 1} = Sunday, {"1": 1} = Monday).
+List<int> _labWeekdays(Object? raw) {
+  bool flagged(Object? v) => v == true || (v is num && v != 0);
+  if (raw is List) {
+    return <int>[
+      for (int wd = 0; wd < raw.length && wd < 7; wd++)
+        if (flagged(raw[wd])) wd,
+    ];
+  }
+  if (raw is Map) {
+    return <int>[
+      for (final MapEntry<dynamic, dynamic> e in raw.entries)
+        if (flagged(e.value) &&
+            int.tryParse('${e.key}') != null &&
+            int.parse('${e.key}') >= 0 &&
+            int.parse('${e.key}') < 7)
+          int.parse('${e.key}'),
+    ]..sort();
+  }
+  return const <int>[];
 }
 
 class _Atom {
@@ -414,7 +448,26 @@ MedxBuiltPlan buildMedxPlan({
   required MedxPlanSettings settings,
   required String sourceId,
   required String planName,
+  List<MedxChapter>? physAqbiqChapters,
 }) {
+  // Medical physics has two teachers on the site with different video
+  // catalogs; the plan's teacher choice decides which one rebuilds.
+  if (physAqbiqChapters != null &&
+      settings.subjects['phys']?.teacher == 'aqbiq') {
+    catalog = <MedxSubject>[
+      for (final MedxSubject s in catalog)
+        if (s.id == 'phys')
+          MedxSubject(
+            id: s.id,
+            group: s.group,
+            name: s.name,
+            teacher: 'أ. عبد الرحمن أق بيق',
+            chapters: physAqbiqChapters,
+          )
+        else
+          s,
+    ];
+  }
   ({MedxSubject sub, List<_Atom> atoms, int v})? track(MedxSubject s) {
     final List<_Atom> atoms = _atomsOf(s, settings.subjects[s.id]);
     if (atoms.isEmpty) return null;

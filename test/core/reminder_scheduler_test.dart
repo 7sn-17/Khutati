@@ -114,6 +114,73 @@ void main() {
     );
   });
 
+  test('a full heavy week: ids unique, nothing truncated', () {
+    // Regression: hashed ids collided at this volume and the old 120 cap
+    // dropped the last days of the horizon.
+    final PlanCalendar week = PlanCalendar(
+      startDate: DateTime(2026, 12, 15),
+      totalDays: 7,
+    );
+    final List<ScheduledTask> tasks = <ScheduledTask>[
+      for (int d = 1; d <= 7; d++)
+        for (int i = 0; i < 18; i++)
+          ScheduledTask(
+            task: _task('d$d-t$i', '07:00').task,
+            steps: const <StepRow>[],
+            dayNumber: d,
+            order: i,
+            startClock:
+                '${(7 + i ~/ 2).toString().padLeft(2, '0')}:${i.isEven ? '00' : '30'}',
+            endClock: null,
+            stepSpans: const <String, ScheduleSpan>{},
+          ),
+    ];
+    final ScheduleSnapshot heavy = ScheduleSnapshot(
+      days: <ScheduledDay>[
+        for (int d = 1; d <= 7; d++)
+          ScheduledDay(
+            dayNumber: d,
+            week: 1,
+            type: 'normal',
+            startClock: '07:00',
+            endClock: '20:00',
+            headerTitle: null,
+            note: null,
+            taskIds: <String>[for (int i = 0; i < 18; i++) 'd$d-t$i'],
+            breaks: const <ScheduleBreak>[],
+          ),
+      ],
+      tasks: tasks,
+      subjects: const <SubjectRow>[],
+      isCustom: false,
+      practicalWeekdays: const <int>[],
+    );
+    final List<PlannedReminder> reminders = planReminders(
+      schedule: heavy,
+      calendar: week,
+      prefs: all,
+      completedTaskIds: const <String>{},
+      now: DateTime(2026, 12, 15, 6),
+    );
+    // 7 days x (18 tasks + daily + review) = 140, all present.
+    expect(reminders.length, 140);
+    expect(
+      reminders.map((PlannedReminder r) => r.id).toSet().length,
+      reminders.length,
+    );
+    expect(
+      reminders.every(
+        (PlannedReminder r) =>
+            r.id >= ReminderIds.idBase &&
+            r.id < ReminderIds.idBase + ReminderIds.idRange &&
+            r.when.isAfter(DateTime(2026, 12, 15, 6)),
+      ),
+      isTrue,
+    );
+    // Sorted by time; last day still covered.
+    expect(reminders.last.when.day, 21);
+  });
+
   test('completed tasks and past times are skipped; toggles respected', () {
     final List<PlannedReminder> reminders = planReminders(
       schedule: snapshot(),

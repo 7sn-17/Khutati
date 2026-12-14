@@ -116,7 +116,7 @@ class SettingsScreen extends ConsumerWidget {
           icon: Icons.event_available_rounded,
           title: l10n.settingsPracticalDays,
           subtitle: importedPlanActive
-              ? 'خطتك المستوردة تحمل أيام عمليها وأوقاتها'
+              ? 'خطتك المستوردة تحمل أيامها العملي وأوقاتها'
               : l10n.settingsPracticalDaysSubtitle,
           onTap: () => context.push('/settings/practical-days'),
         ),

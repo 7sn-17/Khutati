@@ -1015,7 +1015,7 @@ class _ImportedPlanNotice extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'خطتك المستوردة تحمل أيام عمليها',
+                      'خطتك المستوردة تحمل أيامها العملي',
                       style: TextStyle(
                         fontFamily: KTypography.displayFamily,
                         height: 1.5,

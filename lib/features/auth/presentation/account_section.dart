@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'dart:typed_data';
+
+import '../../../core/avatar_cache.dart';
 import '../../../core/design/palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/widgets/feedback.dart';
@@ -204,24 +207,27 @@ class _Avatar extends StatelessWidget {
       child: ClipOval(
         child: url == null
             ? fallback
-            : Image.network(
-                url!,
-                width: 56,
-                height: 56,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                // Offline-first: the initials are the default, not a blank
-                // circle. A slow or failed Google fetch never blocks Settings.
-                loadingBuilder: (
-                  BuildContext context,
-                  Widget child,
-                  ImageChunkEvent? progress,
-                ) => progress == null ? child : fallback,
-                errorBuilder: (
-                  BuildContext context,
-                  Object error,
-                  StackTrace? stack,
-                ) => fallback,
+            : FutureBuilder<Uint8List?>(
+                // Locally cached: instant on every Settings open, works
+                // offline, refetched only when the avatar URL changes.
+                future: AvatarCache().bytes(url!),
+                builder:
+                    (BuildContext context, AsyncSnapshot<Uint8List?> snap) {
+                  final Uint8List? data = snap.data;
+                  if (data == null) return fallback;
+                  return Image.memory(
+                    data,
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (
+                      BuildContext context,
+                      Object error,
+                      StackTrace? stack,
+                    ) => fallback,
+                  );
+                },
               ),
       ),
     );
