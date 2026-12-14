@@ -16,6 +16,7 @@ import '../features/onboarding/application/onboarding_controller.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
 import '../features/plan/presentation/plan_screen.dart';
+import '../features/plan_import/presentation/import_plan_screen.dart';
 import '../features/plan/presentation/reschedule_screen.dart';
 import '../features/settings/presentation/practical_days_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -94,7 +95,8 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           BuildContext context,
           GoRouterState state,
           StatefulNavigationShell navigationShell,
-        ) => AppShell(navigationShell: navigationShell),
+        ) =>
+            AppShell(navigationShell: navigationShell),
         branches: <StatefulShellBranch>[
           StatefulShellBranch(
             routes: <RouteBase>[
@@ -153,6 +155,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
                     const SettingsScreen(),
                 routes: <RouteBase>[
                   GoRoute(
+                    path: 'import-plan',
+                    name: 'importPlan',
+                    builder: (BuildContext context, GoRouterState state) =>
+                        const ImportPlanScreen(),
+                  ),
+                  GoRoute(
                     path: 'practical-days',
                     name: 'practicalDays',
                     builder: (BuildContext context, GoRouterState state) =>
@@ -171,6 +179,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         ],
       ),
       // Debug-only design gallery, opened from Today in debug builds.
+      // MedX plan deep link: https://studyplan.medx-application.com/p/<id>
+      GoRoute(
+        path: '/p/:id',
+        name: 'medxPlanLink',
+        builder: (BuildContext context, GoRouterState state) =>
+            ImportPlanScreen(initialPlanId: state.pathParameters['id']),
+      ),
       GoRoute(
         path: '/past-tasks',
         name: 'past-tasks',

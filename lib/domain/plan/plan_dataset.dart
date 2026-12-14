@@ -41,7 +41,7 @@ class PlanDataset {
   final PlanMeta meta;
   final List<PlanDay> days;
 
-  factory PlanDataset.parse(String jsonText) {
+  factory PlanDataset.parse(String jsonText, {bool builtin = true}) {
     final Map<String, dynamic> root = _asMap(jsonDecode(jsonText), 'root');
     final PlanMeta meta = PlanMeta.fromJson(_asMap(root['meta'], 'meta'));
     final List<Object?> rawDays = _asList(root['days'], 'days');
@@ -51,7 +51,7 @@ class PlanDataset {
     ];
 
     final PlanDataset dataset = PlanDataset(meta: meta, days: days);
-    dataset.validate();
+    dataset.validate(builtin: builtin);
     return dataset;
   }
 
@@ -62,26 +62,26 @@ class PlanDataset {
       days.fold<int>(0, (int sum, PlanDay day) => sum + day.items.length);
 
   int get videoCount => days.fold<int>(
-    0,
-    (int sum, PlanDay day) =>
-        sum + day.items.where((PlanItem i) => i.isVideo).length,
-  );
+        0,
+        (int sum, PlanDay day) =>
+            sum + day.items.where((PlanItem i) => i.isVideo).length,
+      );
 
   int get courseQuestionCount => days.fold<int>(
-    0,
-    (int sum, PlanDay day) =>
-        sum + day.items.where((PlanItem i) => i.isCourseQuestions).length,
-  );
+        0,
+        (int sum, PlanDay day) =>
+            sum + day.items.where((PlanItem i) => i.isCourseQuestions).length,
+      );
 
   /// Re-derives every numeric claim from raw items and compares it with the
   /// dataset's own totals and the PRD's fixed expectations.
-  void validate() {
+  void validate({bool builtin = true}) {
     if (days.length != meta.totalDays) {
       throw PlanDatasetException(
         'expected ${meta.totalDays} days, found ${days.length}',
       );
     }
-    if (days.length != 68) {
+    if (builtin && days.length != 68) {
       throw const PlanDatasetException('the plan must contain 68 days');
     }
 
@@ -195,7 +195,7 @@ class PlanDataset {
     }
 
     final int total = totalAttendance + totalStudy + totalQuestions;
-    if (total != kPlanGrandTotalMinutes) {
+    if (builtin && total != kPlanGrandTotalMinutes) {
       throw PlanDatasetException(
         'grand total $total min does not equal 480 h 9 min',
       );
@@ -299,8 +299,8 @@ class PlanMeta {
   final List<PlanSubject> subjects;
 
   Set<String> get subjectKeys => <String>{
-    for (final PlanSubject subject in subjects) subject.key,
-  };
+        for (final PlanSubject subject in subjects) subject.key,
+      };
 }
 
 class PlanSubject {
@@ -417,20 +417,20 @@ class PlanDay {
   bool get isPractical => type == PlanDayTypes.practical;
 
   List<PlanItem> get items => <PlanItem>[
-    for (final PlanSection section in sections)
-      for (final PlanPeriod period in section.periods) ...period.items,
-  ];
+        for (final PlanSection section in sections)
+          for (final PlanPeriod period in section.periods) ...period.items,
+      ];
 
   int get attendanceMinutes => items.fold<int>(
-    0,
-    (int sum, PlanItem item) => sum + item.attendanceMinutes,
-  );
+        0,
+        (int sum, PlanItem item) => sum + item.attendanceMinutes,
+      );
   int get studyMinutes =>
       items.fold<int>(0, (int sum, PlanItem item) => sum + item.studyMinutes);
   int get questionMinutes => items.fold<int>(
-    0,
-    (int sum, PlanItem item) => sum + item.questionMinutes,
-  );
+        0,
+        (int sum, PlanItem item) => sum + item.questionMinutes,
+      );
   int get totalMinutes => attendanceMinutes + studyMinutes + questionMinutes;
 }
 
@@ -569,34 +569,34 @@ class PlanItem {
   /// Ordered steps shown when the task expands (PRD section 5.4): a video has
   /// attendance then study, course questions have a single solving step.
   List<PlanStep> get steps => <PlanStep>[
-    if (attendance != null)
-      PlanStep(
-        id: '$id-attend',
-        kind: ProgressStepKinds.attend,
-        minutes: attendance!.minutes,
-        order: 1,
-        suggestedStart: attendance!.start,
-        suggestedEnd: attendance!.end,
-      ),
-    if (isVideo)
-      PlanStep(
-        id: '$id-study',
-        kind: ProgressStepKinds.study,
-        minutes: study!.minutes,
-        order: 2,
-        suggestedStart: study!.start,
-        suggestedEnd: study!.end,
-      ),
-    if (isCourseQuestions)
-      PlanStep(
-        id: '$id-questions',
-        kind: ProgressStepKinds.questions,
-        minutes: study!.minutes,
-        order: 1,
-        suggestedStart: study!.start,
-        suggestedEnd: study!.end,
-      ),
-  ];
+        if (attendance != null)
+          PlanStep(
+            id: '$id-attend',
+            kind: ProgressStepKinds.attend,
+            minutes: attendance!.minutes,
+            order: 1,
+            suggestedStart: attendance!.start,
+            suggestedEnd: attendance!.end,
+          ),
+        if (isVideo)
+          PlanStep(
+            id: '$id-study',
+            kind: ProgressStepKinds.study,
+            minutes: study!.minutes,
+            order: 2,
+            suggestedStart: study!.start,
+            suggestedEnd: study!.end,
+          ),
+        if (isCourseQuestions)
+          PlanStep(
+            id: '$id-questions',
+            kind: ProgressStepKinds.questions,
+            minutes: study!.minutes,
+            order: 1,
+            suggestedStart: study!.start,
+            suggestedEnd: study!.end,
+          ),
+      ];
 
   int get attendanceMinutes => attendance?.minutes ?? 0;
 
@@ -727,8 +727,8 @@ int _duration(Object? value, String field) {
   if (value is! String) {
     throw PlanDatasetException('$field must be a duration string');
   }
-  final Iterable<RegExpMatch> matches = RegExp(r'(\d+)\s*([سد])')
-      .allMatches(value);
+  final Iterable<RegExpMatch> matches =
+      RegExp(r'(\d+)\s*([سد])').allMatches(value);
   if (matches.isEmpty) {
     throw PlanDatasetException('$field is not a duration: $value');
   }

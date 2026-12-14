@@ -45,6 +45,23 @@ class BadgeInfo {
   bool get complete => level >= thresholds.length;
 }
 
+/// Day-milestone thresholds for the plan badge, scaled to the active plan's
+/// length so imported shorter plans can still earn every tier. The built-in
+/// 68-day plan keeps the reference thresholds exactly.
+List<int> planDayThresholds(int totalDays) {
+  if (totalDays >= 68) return const <int>[7, 17, 34, 51, 68];
+  if (totalDays <= 0) return const <int>[7, 17, 34, 51, 68];
+  const List<double> fractions = <double>[0.10, 0.25, 0.50, 0.75, 1.0];
+  final List<int> scaled = <int>[];
+  for (final double f in fractions) {
+    int value = (totalDays * f).ceil();
+    if (scaled.isNotEmpty && value <= scaled.last) value = scaled.last + 1;
+    scaled.add(value);
+  }
+  scaled[scaled.length - 1] = totalDays;
+  return scaled;
+}
+
 class SubjectProgress {
   const SubjectProgress({
     required this.name,
@@ -299,7 +316,7 @@ achievementsProvider = FutureProvider<AchievementsData?>((Ref ref) async {
       icon: 'flag',
       current: completedDays,
       unit: 'يوم',
-      thresholds: const <int>[7, 17, 34, 51, 68],
+      thresholds: planDayThresholds(totalDays),
     ),
     BadgeInfo(
       id: 'questions',

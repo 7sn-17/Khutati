@@ -30,6 +30,7 @@ part 'app_database.g.dart';
     ReviewFlags,
     AppSettings,
     SyncQueue,
+    ImportedPlans,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -39,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -47,16 +48,26 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
           // Query paths used by Today and Plan; added explicitly so the intent
           // is visible and index names stay stable across drift upgrades.
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_days_day_number ON days(day_number)');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_tasks_day ON tasks(day_id)');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_tasks_subject ON tasks(subject_id)');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_steps_task ON steps(task_id)');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_breaks_day ON breaks(day_id)');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_sessions_started ON focus_sessions(started_at)');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_overrides_target ON user_overrides(target_type, target_id)');
-          await customStatement('CREATE UNIQUE INDEX IF NOT EXISTS idx_focus_client_id ON focus_sessions(client_id) WHERE client_id IS NOT NULL');
-          await customStatement('CREATE INDEX IF NOT EXISTS idx_sync_queue_entity ON sync_queue(entity, entity_id)');
-          await customStatement('CREATE UNIQUE INDEX IF NOT EXISTS idx_schedule_override_task ON schedule_overrides(task_id)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_days_day_number ON days(day_number)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_tasks_day ON tasks(day_id)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_tasks_subject ON tasks(subject_id)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_steps_task ON steps(task_id)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_breaks_day ON breaks(day_id)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_sessions_started ON focus_sessions(started_at)');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_overrides_target ON user_overrides(target_type, target_id)');
+          await customStatement(
+              'CREATE UNIQUE INDEX IF NOT EXISTS idx_focus_client_id ON focus_sessions(client_id) WHERE client_id IS NOT NULL');
+          await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_sync_queue_entity ON sync_queue(entity, entity_id)');
+          await customStatement(
+              'CREATE UNIQUE INDEX IF NOT EXISTS idx_schedule_override_task ON schedule_overrides(task_id)');
         },
         onUpgrade: (Migrator m, int from, int to) async {
           // v2 adds the two-tap step state. Existing rows keep `completed`
@@ -88,6 +99,11 @@ class AppDatabase extends _$AppDatabase {
           }
           // v5 adds manual schedule overrides. Existing installs keep their
           // schedule untouched; an empty table means "fully automatic".
+          // v6 adds imported personal plans (MedX link import). Existing
+          // installs keep the built-in plan active; the table starts empty.
+          if (from < 6) {
+            await m.createTable(importedPlans);
+          }
           if (from < 5) {
             await m.createTable(scheduleOverrides);
             await customStatement(

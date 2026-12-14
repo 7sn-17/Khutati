@@ -53,14 +53,13 @@ class PlanImporter {
   Future<bool> isImported(int datasetVersion) async {
     final PlanRow? row = await (_db.select(
       _db.plans,
-    )..where((Plans t) => t.id.equals(kPlanId))).getSingleOrNull();
+    )..where((Plans t) => t.id.equals(kPlanId)))
+        .getSingleOrNull();
     return row != null && row.datasetVersion == datasetVersion;
   }
 
   Future<PlanRow?> currentPlan() {
-    return (_db.select(
-      _db.plans,
-    )..where((Plans t) => t.id.equals(kPlanId))).getSingleOrNull();
+    return _db.select(_db.plans).getSingleOrNull();
   }
 
   /// Parses and validates first: an invalid dataset never touches the database.
@@ -87,9 +86,10 @@ class PlanImporter {
   /// Exposed for tests and for a future "re-import dataset" maintenance action.
   Future<PlanImportResult> importDataset(
     PlanDataset dataset,
-    int datasetVersion,
-  ) async {
-    final _TemplateRows rows = _buildRows(dataset, datasetVersion);
+    int datasetVersion, {
+    String planId = kPlanId,
+  }) async {
+    final _TemplateRows rows = _buildRows(dataset, datasetVersion, planId);
 
     await _db.transaction(() async {
       // Children first: foreign keys are ON (see AppDatabase.beforeOpen).
@@ -122,15 +122,17 @@ class PlanImporter {
     );
   }
 
-  _TemplateRows _buildRows(PlanDataset dataset, int datasetVersion) {
-    final DateTime start = DateTime(
+  _TemplateRows _buildRows(
+      PlanDataset dataset, int datasetVersion, String planId) {
+    final DateTime start = DateTime.utc(
       dataset.meta.startDate.year,
       dataset.meta.startDate.month,
       dataset.meta.startDate.day,
+      12,
     );
 
     final PlansCompanion plan = PlansCompanion.insert(
-      id: kPlanId,
+      id: planId,
       name: dataset.meta.name,
       datasetVersion: datasetVersion,
       startDate: start,
@@ -184,8 +186,7 @@ class PlanImporter {
         taskOrder += 1;
 
         final String chapterKey = '${item.subjectKey}|${item.group}';
-        final String chapterId =
-            'chapter-${item.subjectKey}-'
+        final String chapterId = 'chapter-${item.subjectKey}-'
             '${PlanImporter.versionOf(item.group).toRadixString(16)}';
         chapters.putIfAbsent(
           chapterKey,

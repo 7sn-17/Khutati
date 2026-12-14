@@ -14,7 +14,14 @@
 **خطتي (Khutati)** is an Arabic-first, offline-first Android study-plan app for a
 fixed **68-day** curriculum (the "Professor MedX" plan). The plan is bundled with
 the APK as `khutati_plan_data.json`; the app imports it into SQLite on first
-launch and never downloads plan content.
+launch. Since schema v6 a student can also import their **personal MedX plan**
+from a `studyplan.medx-application.com/p/<id>` link (Settings → «استيراد
+خطتي»): the app fetches the plan settings once, rebuilds the plan locally
+with the bundled catalog (`assets/medx_catalog.json`) and the Dart port of the
+site scheduler (`lib/domain/plan/medx_plan.dart`), stores the full dataset in
+`imported_plans`, and runs Today/Plan/Focus/Achievements on it fully offline.
+The built-in 68-day plan stays available; switching never loses progress
+(imported task ids are prefixed `medx-<planId>-…`).
 
 Three product rules drive almost every design decision:
 

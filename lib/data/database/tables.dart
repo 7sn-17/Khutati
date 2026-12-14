@@ -235,8 +235,8 @@ class ScheduleOverrides extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => <Set<Column>>[
-    <Column>{taskId},
-  ];
+        <Column>{taskId},
+      ];
 }
 
 @DataClassName('FocusSession')
@@ -262,8 +262,8 @@ class FocusSessions extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => <Set<Column>>[
-    <Column>{clientId},
-  ];
+        <Column>{clientId},
+      ];
 }
 
 @DataClassName('NoteRow')
@@ -313,6 +313,30 @@ class SyncQueue extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => <Set<Column>>[
-    <Column>{entity, entityId},
-  ];
+        <Column>{entity, entityId},
+      ];
+}
+
+/// A personal plan imported by link from the MedX study-plan site.
+///
+/// The full rebuilt dataset is stored locally, so the plan keeps working
+/// offline and even if the site disappears. Activating a plan writes its
+/// dataset into the template tables (see PlanImporter); user progress rows
+/// keyed by the plan's prefixed task ids survive every switch.
+@DataClassName('ImportedPlanRow')
+class ImportedPlans extends Table {
+  /// MedX plan id from the link (`/p/<id>`).
+  TextColumn get sourceId => text()();
+  TextColumn get name => text()();
+  TextColumn get link => text()();
+
+  /// Raw settings JSON from the site, kept for re-import/update.
+  TextColumn get settingsJson => text()();
+
+  /// Rebuilt Khutati dataset JSON (same schema as the bundled plan).
+  TextColumn get datasetJson => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => <Column>{sourceId};
 }

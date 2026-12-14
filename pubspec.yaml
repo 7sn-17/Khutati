@@ -66,6 +66,8 @@ flutter:
   assets:
     # Plan template. The only source of plan content in the app (PRD section 3.1).
     - khutati_plan_data.json
+    # MedX catalog for personal-plan link import.
+    - assets/medx_catalog.json
     # Official launcher icon, shown in the About modal.
     - assets/app_icon.png
     # UI sounds: tap, toggle, success and timer (pre-loaded, low latency).

@@ -102,6 +102,13 @@ class SettingsScreen extends ConsumerWidget {
         ),
         KSectionHeader(title: l10n.settingsPlanSection),
         _SettingsNavRow(
+          icon: Icons.route_rounded,
+          title: 'استيراد خطتي',
+          subtitle: 'الصق رابط خطتك من موقع بروفيسور ميدكس',
+          onTap: () => context.push('/settings/import-plan'),
+        ),
+        const SizedBox(height: KMetrics.cardGap),
+        _SettingsNavRow(
           icon: Icons.event_available_rounded,
           title: l10n.settingsPracticalDays,
           subtitle: l10n.settingsPracticalDaysSubtitle,
@@ -135,16 +142,14 @@ class SettingsScreen extends ConsumerWidget {
               _SettingsSwitchRow(
                 title: l10n.settingsNotifDaily,
                 value: prefs.daily,
-                onChanged: ref
-                    .read(notificationPrefsProvider.notifier)
-                    .setDaily,
+                onChanged:
+                    ref.read(notificationPrefsProvider.notifier).setDaily,
               ),
               _SettingsSwitchRow(
                 title: l10n.settingsNotifReview,
                 value: prefs.review,
-                onChanged: ref
-                    .read(notificationPrefsProvider.notifier)
-                    .setReview,
+                onChanged:
+                    ref.read(notificationPrefsProvider.notifier).setReview,
               ),
               _SettingsSwitchRow(
                 title: l10n.settingsNotifTimer,

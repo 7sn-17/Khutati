@@ -88,13 +88,13 @@ class ScheduleSnapshot {
     required this.isCustom,
     required this.practicalWeekdays,
     this.overrides = const <String, ScheduleOverrideInput>{},
-  }) : daysByNumber = <int, ScheduledDay>{
-         for (final ScheduledDay day in days) day.dayNumber: day,
-       },
-       tasksById = <String, ScheduledTask>{
-         for (final ScheduledTask task in tasks) task.task.id: task,
-       },
-       _tasksByDay = _groupTasks(tasks);
+  })  : daysByNumber = <int, ScheduledDay>{
+          for (final ScheduledDay day in days) day.dayNumber: day,
+        },
+        tasksById = <String, ScheduledTask>{
+          for (final ScheduledTask task in tasks) task.task.id: task,
+        },
+        _tasksByDay = _groupTasks(tasks);
 
   final List<ScheduledDay> days;
   final List<ScheduledTask> tasks;
@@ -355,10 +355,9 @@ class ScheduleRepository {
   static const String overrideSyncEntity = 'schedule_override';
 
   Future<List<int>?> practicalWeekdays() async {
-    final SettingRow? row =
-        await (_db.select(_db.appSettings)
-              ..where((AppSettings t) => t.key.equals(practicalWeekdaysKey)))
-            .getSingleOrNull();
+    final SettingRow? row = await (_db.select(_db.appSettings)
+          ..where((AppSettings t) => t.key.equals(practicalWeekdaysKey)))
+        .getSingleOrNull();
     return PracticalWeekdays.tryDecode(row?.value);
   }
 
@@ -366,14 +365,13 @@ class ScheduleRepository {
     final query = _db.select(_db.appSettings)
       ..where((AppSettings t) => t.key.equals(practicalWeekdaysKey));
     return query.watchSingleOrNull().map(
-      (SettingRow? row) => PracticalWeekdays.tryDecode(row?.value),
-    );
+          (SettingRow? row) => PracticalWeekdays.tryDecode(row?.value),
+        );
   }
 
   Future<Map<String, ScheduleOverrideInput>> overrides() async {
-    final List<ScheduleOverrideRow> rows = await _db
-        .select(_db.scheduleOverrides)
-        .get();
+    final List<ScheduleOverrideRow> rows =
+        await _db.select(_db.scheduleOverrides).get();
     return _toOverrides(rows);
   }
 
@@ -395,11 +393,11 @@ class ScheduleRepository {
   }
 
   Future<DateTime?> _updatedAt() async {
-    final SettingRow? row =
-        await (_db.select(_db.appSettings)..where(
-              (AppSettings t) => t.key.equals(practicalWeekdaysUpdatedAtKey),
-            ))
-            .getSingleOrNull();
+    final SettingRow? row = await (_db.select(_db.appSettings)
+          ..where(
+            (AppSettings t) => t.key.equals(practicalWeekdaysUpdatedAtKey),
+          ))
+        .getSingleOrNull();
     return DateTime.tryParse(row?.value ?? '');
   }
 
@@ -430,6 +428,14 @@ class ScheduleRepository {
       );
       subscriptions.add(
         watchOverrides()
+            .skip(1)
+            .listen((_) => controller.add(null), onError: controller.addError),
+      );
+      // Plan switch (built-in <-> imported) replaces the template tables.
+      subscriptions.add(
+        _db
+            .select(_db.plans)
+            .watch()
             .skip(1)
             .listen((_) => controller.add(null), onError: controller.addError),
       );
@@ -555,20 +561,17 @@ class ScheduleRepository {
       if (original) {
         await (_db.delete(
           _db.appSettings,
-        )..where((AppSettings t) => t.key.equals(practicalWeekdaysKey))).go();
+        )..where((AppSettings t) => t.key.equals(practicalWeekdaysKey)))
+            .go();
       } else {
-        await _db
-            .into(_db.appSettings)
-            .insertOnConflictUpdate(
+        await _db.into(_db.appSettings).insertOnConflictUpdate(
               AppSettingsCompanion.insert(
                 key: practicalWeekdaysKey,
                 value: PracticalWeekdays.encode(selected),
               ),
             );
       }
-      await _db
-          .into(_db.appSettings)
-          .insertOnConflictUpdate(
+      await _db.into(_db.appSettings).insertOnConflictUpdate(
             AppSettingsCompanion.insert(
               key: practicalWeekdaysUpdatedAtKey,
               value: now.toUtc().toIso8601String(),
@@ -577,7 +580,8 @@ class ScheduleRepository {
       for (final String taskId in resolved.dropped) {
         await (_db.delete(
           _db.scheduleOverrides,
-        )..where((ScheduleOverrides t) => t.taskId.equals(taskId))).go();
+        )..where((ScheduleOverrides t) => t.taskId.equals(taskId)))
+            .go();
         await SyncQueueRepository(_db).enqueue(
           overrideSyncEntity,
           taskId,
@@ -586,9 +590,9 @@ class ScheduleRepository {
       }
       await SyncQueueRepository(_db)
           .enqueue(syncEntity, syncEntityId, <String, Object?>{
-            'practical_weekdays': original ? const <int>[] : selected,
-            'updated_at': now.toUtc().toIso8601String(),
-          });
+        'practical_weekdays': original ? const <int>[] : selected,
+        'updated_at': now.toUtc().toIso8601String(),
+      });
     });
   }
 
@@ -598,9 +602,8 @@ class ScheduleRepository {
     List<int> selected,
     Map<String, ScheduleOverrideInput> manual,
   ) async {
-    final List<int>? custom = PracticalWeekdays.isOriginal(selected)
-        ? null
-        : selected;
+    final List<int>? custom =
+        PracticalWeekdays.isOriginal(selected) ? null : selected;
     try {
       return _Resolved(
         schedule: await _build(calendar, custom, manual),
@@ -633,7 +636,8 @@ class ScheduleRepository {
   Future<List<String>> _newestOverrideIdsFirst() async {
     final List<ScheduleOverrideRow> rows = await (_db.select(
       _db.scheduleOverrides,
-    )..orderBy([(t) => OrderingTerm.desc(t.updatedAt)])).get();
+    )..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
     return <String>[for (final ScheduleOverrideRow row in rows) row.taskId];
   }
 
@@ -658,20 +662,17 @@ class ScheduleRepository {
       if (weekdays == null || weekdays.isEmpty) {
         await (_db.delete(
           _db.appSettings,
-        )..where((AppSettings t) => t.key.equals(practicalWeekdaysKey))).go();
+        )..where((AppSettings t) => t.key.equals(practicalWeekdaysKey)))
+            .go();
       } else {
-        await _db
-            .into(_db.appSettings)
-            .insertOnConflictUpdate(
+        await _db.into(_db.appSettings).insertOnConflictUpdate(
               AppSettingsCompanion.insert(
                 key: practicalWeekdaysKey,
                 value: PracticalWeekdays.encode(weekdays),
               ),
             );
       }
-      await _db
-          .into(_db.appSettings)
-          .insertOnConflictUpdate(
+      await _db.into(_db.appSettings).insertOnConflictUpdate(
             AppSettingsCompanion.insert(
               key: practicalWeekdaysUpdatedAtKey,
               value: remoteUpdatedAt.toUtc().toIso8601String(),
@@ -720,9 +721,8 @@ class ScheduleRepository {
       (ScheduledTask item) => item.task.id == taskId,
     );
     final ScheduledTask? previous = index > 0 ? ordered[index - 1] : null;
-    final ScheduledTask? next = index + 1 < ordered.length
-        ? ordered[index + 1]
-        : null;
+    final ScheduledTask? next =
+        index + 1 < ordered.length ? ordered[index + 1] : null;
 
     if (previous != null && target < previous.dayNumber) {
       return TaskMovePreview(
@@ -846,9 +846,7 @@ class ScheduleRepository {
     final ScheduledTask placed = preview.schedule!.tasksById[taskId]!;
     final DateTime now = DateTime.now();
     await _db.transaction(() async {
-      await _db
-          .into(_db.scheduleOverrides)
-          .insertOnConflictUpdate(
+      await _db.into(_db.scheduleOverrides).insertOnConflictUpdate(
             ScheduleOverridesCompanion.insert(
               taskId: taskId,
               dayNumber: placed.dayNumber,
@@ -859,12 +857,12 @@ class ScheduleRepository {
           );
       await SyncQueueRepository(_db)
           .enqueue(overrideSyncEntity, taskId, <String, Object?>{
-            'task_id': taskId,
-            'day_number': placed.dayNumber,
-            'position': placed.order,
-            'start_clock': startClock,
-            'updated_at': now.toUtc().toIso8601String(),
-          });
+        'task_id': taskId,
+        'day_number': placed.dayNumber,
+        'position': placed.order,
+        'start_clock': startClock,
+        'updated_at': now.toUtc().toIso8601String(),
+      });
     });
     return preview;
   }
@@ -947,9 +945,7 @@ class ScheduleRepository {
         if (placed == null) {
           throw ScheduleException('task ${entry.key} is not scheduled');
         }
-        await _db
-            .into(_db.scheduleOverrides)
-            .insertOnConflictUpdate(
+        await _db.into(_db.scheduleOverrides).insertOnConflictUpdate(
               ScheduleOverridesCompanion.insert(
                 taskId: entry.key,
                 dayNumber: placed.dayNumber,
@@ -960,12 +956,12 @@ class ScheduleRepository {
             );
         await SyncQueueRepository(_db)
             .enqueue(overrideSyncEntity, entry.key, <String, Object?>{
-              'task_id': entry.key,
-              'day_number': placed.dayNumber,
-              'position': placed.order,
-              'start_clock': entry.value.startClock,
-              'updated_at': now.toUtc().toIso8601String(),
-            });
+          'task_id': entry.key,
+          'day_number': placed.dayNumber,
+          'position': placed.order,
+          'start_clock': entry.value.startClock,
+          'updated_at': now.toUtc().toIso8601String(),
+        });
       }
     });
   }
@@ -1051,7 +1047,8 @@ class ScheduleRepository {
     await _db.transaction(() async {
       await (_db.delete(
         _db.scheduleOverrides,
-      )..where((ScheduleOverrides t) => t.taskId.equals(taskId))).go();
+      )..where((ScheduleOverrides t) => t.taskId.equals(taskId)))
+          .go();
       await SyncQueueRepository(_db).enqueue(
         overrideSyncEntity,
         taskId,
@@ -1062,9 +1059,8 @@ class ScheduleRepository {
 
   /// Removes every manual placement.
   Future<void> clearAllOverrides() async {
-    final List<ScheduleOverrideRow> rows = await _db
-        .select(_db.scheduleOverrides)
-        .get();
+    final List<ScheduleOverrideRow> rows =
+        await _db.select(_db.scheduleOverrides).get();
     if (rows.isEmpty) return;
     await _db.transaction(() async {
       await _db.delete(_db.scheduleOverrides).go();
@@ -1084,10 +1080,9 @@ class ScheduleRepository {
     ScheduleOverrideInput? value,
     DateTime remoteUpdatedAt,
   ) async {
-    final ScheduleOverrideRow? local =
-        await (_db.select(_db.scheduleOverrides)
-              ..where((ScheduleOverrides t) => t.taskId.equals(taskId)))
-            .getSingleOrNull();
+    final ScheduleOverrideRow? local = await (_db.select(_db.scheduleOverrides)
+          ..where((ScheduleOverrides t) => t.taskId.equals(taskId)))
+        .getSingleOrNull();
     if (local != null &&
         !remoteUpdatedAt.toUtc().isAfter(local.updatedAt.toUtc())) {
       return;
@@ -1095,12 +1090,11 @@ class ScheduleRepository {
     if (value == null) {
       await (_db.delete(
         _db.scheduleOverrides,
-      )..where((ScheduleOverrides t) => t.taskId.equals(taskId))).go();
+      )..where((ScheduleOverrides t) => t.taskId.equals(taskId)))
+          .go();
       return;
     }
-    await _db
-        .into(_db.scheduleOverrides)
-        .insertOnConflictUpdate(
+    await _db.into(_db.scheduleOverrides).insertOnConflictUpdate(
           ScheduleOverridesCompanion.insert(
             taskId: taskId,
             dayNumber: value.dayNumber,
@@ -1137,6 +1131,29 @@ class ScheduleRepository {
     final List<TaskWithSteps> taskRows = await _template.allTasksWithSteps();
     final List<BreakRow> breakRows = await _template.allBreaks();
     final List<SubjectRow> subjects = await _template.allSubjects();
+    // An imported personal plan carries its own exact times from the MedX
+    // builder; the practical-weekday redistribution (tuned for the built-in
+    // 68-day plan) must not re-time it. Manual overrides still apply, but
+    // only those belonging to this plan's tasks.
+    final PlanRow? active = await _template.activePlan();
+    if (active != null && active.id != 'medx-68') {
+      final Set<String> ids = <String>{
+        for (final TaskWithSteps t in taskRows) t.task.id,
+      };
+      final Map<String, ScheduleOverrideInput> own =
+          <String, ScheduleOverrideInput>{
+        for (final MapEntry<String, ScheduleOverrideInput> e
+            in overrides.entries)
+          if (ids.contains(e.key)) e.key: e.value,
+      };
+      final ScheduleSnapshot base = _buildOriginal(
+        dayRows,
+        taskRows,
+        breakRows,
+        subjects,
+      );
+      return own.isEmpty ? base : _patchOriginal(base, own);
+    }
     if (custom == null || PracticalWeekdays.isOriginal(custom)) {
       final ScheduleSnapshot base = _buildOriginal(
         dayRows,
@@ -1205,8 +1222,8 @@ class ScheduleRepository {
           )
           .add(entry);
     }
-    for (final MapEntry<int, List<MapEntry<String, ScheduleOverrideInput>>>
-        dayEntry
+    for (final MapEntry<int,
+            List<MapEntry<String, ScheduleOverrideInput>>> dayEntry
         in perDay.entries) {
       final List<ScheduledTask> list = byDay[dayEntry.key]!;
       dayEntry.value.sort((
@@ -1243,8 +1260,7 @@ class ScheduleRepository {
             entry.value.dayNumber == day.dayNumber &&
             entry.value.startClock != null,
       );
-      final bool changed =
-          pinned ||
+      final bool changed = pinned ||
           !_sameIds(day.taskIds, <String>[
             for (final ScheduledTask task in list) task.task.id,
           ]);

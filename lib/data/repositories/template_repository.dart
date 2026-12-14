@@ -24,16 +24,16 @@ class DayBundle {
   final List<BreakRow> breaks;
 
   int get plannedMinutes => tasks.fold<int>(
-    0,
-    (int sum, TaskWithSteps task) =>
-        sum +
-        task.steps.fold<int>(0, (int s, StepRow step) => s + step.minutes),
-  );
+        0,
+        (int sum, TaskWithSteps task) =>
+            sum +
+            task.steps.fold<int>(0, (int s, StepRow step) => s + step.minutes),
+      );
 
   int get stepCount => tasks.fold<int>(
-    0,
-    (int sum, TaskWithSteps task) => sum + task.steps.length,
-  );
+        0,
+        (int sum, TaskWithSteps task) => sum + task.steps.length,
+      );
 }
 
 /// Read-only access to the imported plan template.
@@ -58,17 +58,21 @@ class TemplateRepository {
     return query.get();
   }
 
-  /// The single built-in plan row. `null` only before the bootstrap import.
+  /// The active plan row (built-in or imported). `null` only before the
+  /// bootstrap import. The template tables hold exactly one plan at a time.
   Future<PlanRow?> activePlan() {
-    return (_db.select(
-      _db.plans,
-    )..where((Plans t) => t.id.equals('medx-68'))).getSingleOrNull();
+    return _db.select(_db.plans).getSingleOrNull();
+  }
+
+  Stream<PlanRow?> watchActivePlan() {
+    return _db.select(_db.plans).watchSingleOrNull();
   }
 
   Future<DayRow?> dayByNumber(int dayNumber) {
     return (_db.select(
       _db.days,
-    )..where((t) => t.dayNumber.equals(dayNumber))).getSingleOrNull();
+    )..where((t) => t.dayNumber.equals(dayNumber)))
+        .getSingleOrNull();
   }
 
   /// Every scheduled break. The schedule repository groups these by day so a
@@ -115,7 +119,8 @@ class TemplateRepository {
 
     final List<BreakRow> breaks = await (_db.select(
       _db.breaks,
-    )..where((t) => t.dayId.equals(day.id))).get();
+    )..where((t) => t.dayId.equals(day.id)))
+        .get();
 
     return DayBundle(
       day: day,
