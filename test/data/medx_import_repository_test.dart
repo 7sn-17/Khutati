@@ -26,11 +26,9 @@ void main() {
 
   tearDown(() => db.close());
 
-  Map<String, dynamic> fixture() =>
-      jsonDecode(
-            File('test/fixtures/medx_hassan_plan.json').readAsStringSync(),
-          )
-          as Map<String, dynamic>;
+  Map<String, dynamic> fixture() => jsonDecode(
+        File('test/fixtures/medx_hassan_plan.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
 
   test('import activates personal plan, switch back and forth keeps progress',
       () async {
@@ -56,10 +54,9 @@ void main() {
 
     await repo.activateImported('7FcQnupe');
     expect((await TemplateRepository(db).activePlan())?.totalDays, 43);
-    final UserStepStateRow? state =
-        await (db.select(db.userStepStates)
-              ..where((UserStepStates t) => t.stepId.equals(step.id)))
-            .getSingleOrNull();
+    final UserStepStateRow? state = await (db.select(db.userStepStates)
+          ..where((UserStepStates t) => t.stepId.equals(step.id)))
+        .getSingleOrNull();
     expect(state?.progress, StepProgress.completed.code);
   });
 
@@ -99,6 +96,29 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('netlify link fetches from its own origin and stores that link',
+      () async {
+    final List<Uri> requested = <Uri>[];
+    final MedxImportRepository netlify = MedxImportRepository(
+      db,
+      client: MockClient((http.Request req) async {
+        requested.add(req.url);
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(<String, dynamic>{'data': fixture()})),
+          200,
+        );
+      }),
+    );
+    final MedxPreview preview = await netlify.fetchPreview(
+      'https://medex-plan.netlify.app/p/7B3KHcaL',
+    );
+    expect(requested.single.host, 'medex-plan.netlify.app');
+    expect(preview.link, 'https://medex-plan.netlify.app/p/7B3KHcaL');
+    await netlify.saveAndActivate(preview);
+    final ImportedPlanRow row = (await netlify.importedPlans()).single;
+    expect(row.link, 'https://medex-plan.netlify.app/p/7B3KHcaL');
   });
 
   test('rootBundle catalog asset is bundled', () async {

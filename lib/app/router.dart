@@ -180,12 +180,16 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             const ImportPlanScreen(),
       ),
       // Debug-only design gallery, opened from Today in debug builds.
-      // MedX plan deep link: https://studyplan.medx-application.com/p/<id>
+      // MedX plan deep links: both MedX sites' /p/<id> open import.
       GoRoute(
         path: '/p/:id',
         name: 'medxPlanLink',
         builder: (BuildContext context, GoRouterState state) =>
-            ImportPlanScreen(initialPlanId: state.pathParameters['id']),
+            ImportPlanScreen(
+          initialPlanId: state.pathParameters['id'],
+          initialOrigin:
+              state.uri.host.isEmpty ? null : 'https://${state.uri.host}',
+        ),
       ),
       GoRoute(
         path: '/past-tasks',
