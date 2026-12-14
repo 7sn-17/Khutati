@@ -42,6 +42,8 @@ class _ReminderSyncState extends ConsumerState<ReminderSync>
     _subs.add(db.select(db.plans).watch().skip(1).listen(poke));
     _subs.add(db.select(db.scheduleOverrides).watch().skip(1).listen(poke));
     _subs.add(db.select(db.userTaskStates).watch().skip(1).listen(poke));
+    _subs.add(db.select(db.userStepStates).watch().skip(1).listen(poke));
+    _subs.add(db.select(db.importedPlans).watch().skip(1).listen(poke));
     _subs.add(db.select(db.appSettings).watch().skip(1).listen(poke));
     WidgetsBinding.instance.addPostFrameCallback((_) => _schedule());
   }

@@ -1,7 +1,7 @@
 name: khutati
 description: "خطتي — an Arabic-first, offline-first study plan app for the 68-day Professor MedX plan."
 publish_to: "none"
-version: 1.1.0+41
+version: 1.1.1+42
 
 environment:
   sdk: ">=3.6.0 <4.0.0"
@@ -69,6 +69,7 @@ flutter:
     - khutati_plan_data.json
     # MedX catalog for personal-plan link import.
     - assets/medx_catalog.json
+    - assets/medx_phys_aqbiq.json
     # Official launcher icon, shown in the About modal.
     - assets/app_icon.png
     # UI sounds: tap, toggle, success and timer (pre-loaded, low latency).

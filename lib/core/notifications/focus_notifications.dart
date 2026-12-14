@@ -133,27 +133,49 @@ abstract final class FocusNotifications {
       }
       final bool exact =
           await _android?.canScheduleExactNotifications() ?? false;
+      // Channels must exist with their final importance before scheduling;
+      // recreating is a no-op when they already do.
+      for (final KhutatiNotificationChannel channel
+          in reminders.map((PlannedReminder r) => r.channel).toSet()) {
+        await _android?.createNotificationChannel(channel.platformChannel);
+      }
       for (final PlannedReminder reminder in reminders) {
-        await _plugin.zonedSchedule(
-          reminder.id,
-          reminder.title,
-          reminder.body,
-          // Preserve the device-local instant; the plan's clock times are
-          // wall-clock in the device timezone (Asia/Damascus for the user).
-          tz.TZDateTime.from(reminder.when, tz.local),
-          NotificationDetails(android: reminder.channel.androidDetails),
-          androidScheduleMode: exact
-              ? AndroidScheduleMode.exactAllowWhileIdle
-              : AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          payload: 'reminder:${reminder.channel.name}',
-        );
+        // One rejected alarm must never abort the rest of the set.
+        try {
+          await _scheduleOne(reminder, exact: exact);
+        } catch (_) {
+          if (exact) {
+            try {
+              await _scheduleOne(reminder, exact: false);
+            } catch (_) {}
+          }
+        }
       }
     } catch (_) {
       // Permission denied / OEM restriction: scheduling retries on the next
       // app open, plan change or resume.
     }
+  }
+
+  static Future<void> _scheduleOne(
+    PlannedReminder reminder, {
+    required bool exact,
+  }) {
+    return _plugin.zonedSchedule(
+      reminder.id,
+      reminder.title,
+      reminder.body,
+      // Preserve the device-local instant; the plan's clock times are
+      // wall-clock in the device timezone (Asia/Damascus for the user).
+      tz.TZDateTime.from(reminder.when, tz.local),
+      NotificationDetails(android: reminder.channel.androidDetails),
+      androidScheduleMode: exact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+      payload: 'reminder:${reminder.channel.name}',
+    );
   }
 
   static Future<void> init({
